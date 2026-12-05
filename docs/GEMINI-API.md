@@ -536,6 +536,49 @@ Lifecycle verbs, as observed:
   interaction that cannot be read keeps the honest "was lost" error rather than
   being papered over.
 
+### Speech — 3.8 TTS + `/voices` (verified live 2026-12-05)
+
+Nine paid generations in total (≈$0.035), the rest free probes. The raw
+record is long; what the code rests on:
+
+- **Models:** `gemini-3.8-flash-tts` ($0.50 in / $9 audio out per 1M) and
+  `gemini-3.8-flash-lite-tts` ($0.50 / $6), GA 2026-09-22. **Both double
+  2027-01-01.** `gemini-3.1-flash-tts-preview` and both 2.5 TTS models shut
+  down 2026-12-18 — not offered. 8,192 input / 16,384 output tokens.
+- **25 audio tokens = 1 second**, confirmed live (4,859 tokens → 194.4s).
+- **Request (Interactions):**
+  `input: [{type:"user_input", content:[{type:"text", text, annotations:[{type:"speech_metadata", style?, speaker?}]}]}]`,
+  `response_format: {type:"audio", mime_type}`,
+  `generation_config.speech_config: {speakers:[{speaker?, voice}]}`. The
+  single-speaker array form `[{voice}]` is normalised to `speakers[0]`
+  upstream (errors name that path), so the object form is the one we send.
+  There is **no `language_code`** (unknown parameter) — language is detected.
+- **Response:** the usual `steps[].content[] {type:"audio", mime_type, data}`
+  with snake_case `usage`; `extractInteraction` handles it unchanged.
+- **Format is a real lever here, unlike Lyria.** Default is `audio/wav` — a
+  complete RIFF file, 24kHz mono s16 (no header to add; raw `audio/l16` only
+  comes back when streaming). `audio/mp3` was honoured by BOTH models; it
+  arrives as `audio/mp3; rate=44100; channels=1`, which `generateSpeech`
+  normalises to `audio/mpeg`.
+- **Inline tags are performed, not read:** `One. <long pause> Two.` stretched
+  each gap from ~0.7s to ~1.6s of measured silence (ffmpeg silencedetect).
+- **Three speakers were ACCEPTED** (completed, 3.4s) although the docs cap
+  dialogue at two. Whether the third voice was honoured is unverified, so the
+  tool keeps the documented cap of 2.
+- **Latency ~8x realtime:** 265 words → 194s of MP3 in 23.7s. The maximum
+  output (~655s) is therefore ~80s of work, past the 60s default — speech
+  defaults to a 180s timeout (`SPEECH_TIMEOUT_MS`).
+- **`GET /v1beta/voices`:** `{voices, next_page_token}`, snake_case, default
+  page 50. 2,150 prebuilt voices, 53 locales; filters `languageCode`,
+  `regionCode`, `gender`, `type` (`prebuilt|replicated|prompted`); unknown
+  query params are refused. `GET /voices/{id}` 404s for prebuilt ids — it is
+  a getter for custom voices only. Library ids (`en-gb-advisor-1`) work as a
+  `voice`; names are case-insensitive. An unknown name is a free 400.
+- **Not implemented, on purpose:** creating voices (design, remix,
+  replication — `POST /voices`). Persistent project state (200-voice cap,
+  1-year sliding TTL), no published price, and replication needs a consent
+  recording from the speaker. See the doc comment in `src/tools/speech.ts`.
+
 ### omni 1.2 and `duration` (verified live 2026-12-05)
 
 - **`response_format.duration` exists now**, as a `"<n>s"` string. Placement

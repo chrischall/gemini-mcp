@@ -108,6 +108,14 @@ export const RATE_CARD: Readonly<Record<string, ModelRates>> = Object.freeze({
   // 1.1 (GA 2026-08-27) launched at the preview's $17.50, but from 2026-12-03
   // Google routes it to 1.2 and bills it at 1.2 rates — so it prices as 1.2.
   'gemini-omni-1.1-flash': { input: 1.5, text_output: 9.0, video_output: 12.0 },
+  // TTS (GA 2026-09-22; rates read 2026-12-05, after PRICED_AT): pure
+  // per-token, input text + audio output, at 25 audio tokens a second —
+  // confirmed live (4,859 tokens -> 194.4s). No text is produced, so there is
+  // no text rate to quote; 0 rather than inventing one. ⚠️ Google lists both
+  // DOUBLING on 2027-01-01 ($1 in; $18 / $12 audio out) — update then, or
+  // override with GEMINI_RATE_CARD.
+  'gemini-3.8-flash-tts': { input: 0.5, text_output: 0, audio_output: 9.0 },
+  'gemini-3.8-flash-lite-tts': { input: 0.5, text_output: 0, audio_output: 6.0 },
   // Lyria bills per song, so tokens describe the work and not the bill.
   'lyria-3-clip': { input: 0, text_output: 0, per_generation: 0.04 },
   'lyria-3-pro': { input: 0, text_output: 0, per_generation: 0.08 },

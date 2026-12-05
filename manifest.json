@@ -158,6 +158,14 @@
       "description": "Generate music from a text prompt via a Lyria model (clip, 3.5 or pro); single-turn; written to disk as MP3"
     },
     {
+      "name": "gemini_speech_generate",
+      "description": "Turn text into speech (Gemini TTS) — one voice, or a two-voice dialogue — with per-line delivery direction; MP3 or WAV"
+    },
+    {
+      "name": "gemini_list_voices",
+      "description": "Browse the TTS voice catalogue (~2,150 voices, 53 locales), filtered by language, region or gender"
+    },
+    {
       "name": "gemini_get_result",
       "description": "Fetch an async generation started with async: true, by its job_id"
     },

@@ -6,10 +6,11 @@ Guidance for Claude working in this repo.
 
 v0.6.0: Google **Gemini** image-generation MCP server. Wraps the Generative
 Language REST API (`https://generativelanguage.googleapis.com/v1beta`) and
-exposes 13 tools to Claude over stdio: text→image and image→image generation,
+exposes 15 tools to Claude over stdio: text→image and image→image generation,
 multi-turn conversational editing, consistent image *sets*, **video generation**
 (omni, `gemini_video_generate`), **music generation** (Lyria clip/3.5/pro,
-`gemini_music_generate`), model listing (Nano Banana / Nano Banana Pro
+`gemini_music_generate`), **speech** (3.8 TTS, `gemini_speech_generate` +
+`gemini_list_voices`), model listing (Nano Banana / Nano Banana Pro
 family), **Files API** upload/list/delete, and a credential
 healthcheck (`gemini_healthcheck`). Reference images can come from an
 https URL the *server* fetches (`images_url`), a Files API reference
@@ -178,6 +179,9 @@ src/
     interact.ts   # gemini_interact                           (registerInteractTools)
     video.ts      # gemini_video_generate (omni, Interactions) (registerVideoTools)
     music.ts      # gemini_music_generate (Lyria, Interactions) (registerMusicTools)
+    speech.ts     # gemini_speech_generate (3.8 TTS, Interactions) (registerSpeechTools)
+                  #   + gemini_list_voices. Monologue OR ≤2-voice dialogue,
+                  #   refused if mixed; MP3 (default) / WAV; 180s timeout
     usage.ts      # gemini_token_usage — what this session spent, (registerUsageTools)
                   #   in tokens AND estimated USD. There is no balance
                   #   to read: the Generative Language API has no
@@ -252,6 +256,8 @@ shared util, configured non-Bearer.
 | `gemini_interact` | `tools/interact.ts` | `POST /v1beta/interactions` (GA since 2026-07) | write (binary-out) |
 | `gemini_video_generate` | `tools/video.ts` | `POST /v1beta/interactions` (omni 1.2, `response_format: video` + `resolution` + `duration`) | write (binary-out, MP4→disk) |
 | `gemini_music_generate` | `tools/music.ts` | `POST /v1beta/interactions` (Lyria, `response_format: audio`, single-turn) | write (binary-out, MP3) |
+| `gemini_speech_generate` | `tools/speech.ts` | `POST /v1beta/interactions` (3.8 TTS, `speech_config.speakers` + `speech_metadata` annotations, `mime_type` mp3/wav) | write (binary-out, MP3/WAV) |
+| `gemini_list_voices` | `tools/speech.ts` | `GET /v1beta/voices` (one page, filtered; projected to id/persona/description) | read |
 | `gemini_token_usage` | `tools/usage.ts` | none (session counters) | read |
 | `gemini_get_result` | `tools/jobs.ts` | none, until a killed job needs recovering — then `GET /v1beta/interactions/{id}` + a media download | read (writes recovered media) |
 | `gemini_upload_file` | `tools/files.ts` | `POST /upload/v1beta/files` (resumable) | write |
@@ -581,8 +587,8 @@ Two things to keep right:
 
 ## Token cost
 
-The tool surface is a standing cost on every request: `tools/list` for the 13
-stdio tools is ~43.5KB of JSON, ~10.9k tokens, carried before the conversation
+The tool surface is a standing cost on every request: `tools/list` for the 15
+stdio tools is ~53.3KB of JSON, ~13.3k tokens, carried before the conversation
 says anything. `tests/tool-surface-budget.test.ts` pins a ceiling so it cannot
 drift back up a paragraph at a time (it was 47.5KB / ~11.9k before the trim
 that added the test). Raising the ceiling is fine and deliberate; growing into

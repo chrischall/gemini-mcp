@@ -165,6 +165,17 @@ describe('video and music', () => {
     expect(estimateCost('gemini-omni-1.1-flash', clip360p)!.breakdown.video_usd).toBeCloseTo(0.23172, 5);
   });
 
+  it('prices TTS audio at 25 tokens a second, matching Google\'s per-10s figures', () => {
+    // 10s of audio = 250 tokens: $0.00225 on Flash ($9/1M), $0.0015 on
+    // Flash-Lite ($6/1M) — the "per 10s" column on the pricing page.
+    const tenSeconds = { input_tokens: 0, output_tokens: 250, total_tokens: 250, audio_tokens: 250 };
+    expect(estimateCost('gemini-3.8-flash-tts', tenSeconds)?.usd).toBeCloseTo(0.00225, 6);
+    expect(estimateCost('gemini-3.8-flash-lite-tts', tenSeconds)?.usd).toBeCloseTo(0.0015, 6);
+    // Measured live 2026-12-05: 301 input + 4,859 audio tokens for 194.4s.
+    const story = { input_tokens: 301, output_tokens: 4859, total_tokens: 5160, audio_tokens: 4859 };
+    expect(estimateCost('gemini-3.8-flash-lite-tts', story)?.usd).toBeCloseTo(0.0293045, 6);
+  });
+
   it('bills a Lyria song per generation, ignoring its token counts', () => {
     // Lyria charges per song, so the tokens describe the work and say nothing
     // about the bill. Pricing them too would double-count.
