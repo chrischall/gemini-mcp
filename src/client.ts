@@ -469,8 +469,44 @@ export interface VoiceSummary {
   persona?: string;
   accent?: string;
   description?: string;
+  /** Present for custom voices only — a prebuilt voice says nothing here. */
+  type?: string;
+  expire_time?: string;
 }
+
+/** Audio for a voice clone, already read and identified. */
+export interface InlineAudio { base64: string; mimeType: string; }
+export interface CreateVoiceOpts {
+  kind: 'design' | 'remix' | 'clone';
+  /** design: the persona; remix: the relative edit. Sent as `prompted.input`. */
+  description?: string;
+  /** remix: a prebuilt name, a library id, or a stored prompted `voice_…`. */
+  baseVoice?: string;
+  displayName?: string;
+  /** design only. Free text upstream — `"banana"` was accepted live — so the tool's enum is the only check. */
+  gender?: string;
+  languageCode?: string;
+  source?: InlineAudio;
+  consent?: InlineAudio;
+  /** clone only; prompted voices REQUIRE true ("Prompted voice creation requires store=true."). */
+  store?: boolean;
+  timeoutMs?: number;
+}
+export interface CreatedVoice {
+  /** `voice_…` when stored; `voicekey_…` for an unstored clone. */
+  voiceId: string;
+  type?: string;
+  displayName?: string;
+  expireTime?: string;
+  model?: string;
+  /** The preview a prompted voice comes back with (WAV). Clones have none. */
+  sample?: GeneratedMedia;
+  usage?: TokenUsage;
+}
+const STORED_VOICE_ID = /^voice_[A-Za-z0-9_-]+$/;
 export interface VoiceFilter {
+  /** Free text matched against display name and description. */
+  search?: string;
   languageCode?: string;
   regionCode?: string;
   gender?: 'female' | 'male' | 'neutral';
@@ -1296,13 +1332,88 @@ export class GeminiClient {
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries(filter)) if (v !== undefined) q.set(k, String(v));
     const data = await this.call<{ voices?: Array<Record<string, unknown>>; next_page_token?: string }>('GET', `/voices?${q}`);
-    const pick = ['id', 'display_name', 'language_code', 'gender', 'pitch', 'persona', 'accent', 'description'] as const;
+    const pick = ['id', 'display_name', 'language_code', 'gender', 'pitch', 'persona', 'accent', 'description', 'expire_time'] as const;
     const voices = (data.voices ?? []).map((v) => {
       const out: Record<string, unknown> = {};
-      for (const k of pick) if (v[k] !== undefined && v[k] !== '') out[k] = v[k];
+      for (const k of pick) if (v[k] !== undefined && v[k] !== null && v[k] !== '') out[k] = v[k];
+      // `type` only where it says something: 2,000+ catalogue entries all
+      // reading "prebuilt" is context spent on nothing.
+      if (typeof v.type === 'string' && v.type !== 'prebuilt') out.type = v.type;
       return out as unknown as VoiceSummary;
     });
     return data.next_page_token ? { voices, next_page_token: data.next_page_token } : { voices };
+  }
+
+  /**
+   * Create a custom voice — `POST /v1beta/voices`. Probed live 2026-12-05
+   * (docs/GEMINI-API.md "Custom voices"). Synchronous (~20s), billed as audio
+   * output for the preview it renders (~600-750 tokens, about $0.007).
+   *
+   * No `model` is sent: naming Flash-Lite is refused for design, and the
+   * default creation model's voices synthesize on either TTS model.
+   */
+  async createVoice(opts: CreateVoiceOpts): Promise<CreatedVoice> {
+    const voice: Record<string, unknown> = {};
+    if (opts.kind === 'clone') {
+      voice.type = 'replicated';
+      if (opts.displayName !== undefined) voice.display_name = opts.displayName;
+      voice.replicated = {
+        source_audio: { mime_type: opts.source!.mimeType, data: opts.source!.base64 },
+        consent_audio: { mime_type: opts.consent!.mimeType, data: opts.consent!.base64 },
+      };
+    } else {
+      voice.type = 'prompted';
+      if (opts.displayName !== undefined) voice.display_name = opts.displayName;
+      if (opts.gender !== undefined) voice.gender = opts.gender;
+      if (opts.languageCode !== undefined) voice.language_code = opts.languageCode;
+      voice.prompted = opts.kind === 'remix'
+        ? { base_voice: opts.baseVoice, input: opts.description }
+        : { input: opts.description };
+    }
+    const body = { store: opts.kind === 'clone' ? opts.store !== false : true, voice };
+
+    let data: Record<string, any>;
+    try {
+      data = await this.call<Record<string, any>>('POST', '/voices', body, resolveTimeoutMs(opts.timeoutMs, undefined, SPEECH_TIMEOUT_MS));
+    } catch (err) {
+      // An unknown base_voice was observed to come back as a bare 500 that
+      // names nothing — so say which input to check, and say it is likely,
+      // not certain.
+      // A 5xx on a POST reaches us as mcp-utils' WriteOutcomeUnknownError
+      // wrapping the ApiError, so look through one level of cause.
+      const api = err instanceof ApiError ? err : (err as { cause?: unknown })?.cause;
+      if (opts.kind === 'remix' && api instanceof ApiError && api.status === 500) {
+        throw new McpToolError(
+          `Gemini answered 500 to this remix. That is what it returned live for a base_voice that does not exist, so check ` +
+            `base_voice "${opts.baseVoice}" — a prebuilt name, a library id, or one of your voice_… ids (gemini_list_voices). ` +
+            `Upstream: ${api.message}`,
+          { hint: 'Verify base_voice with gemini_list_voices.', cause: err },
+        );
+      }
+      throw err;
+    }
+    const rv = (data.replicated_voice ?? {}) as Record<string, any>;
+    const voiceId: string | undefined = data.id ?? data.key ?? rv.id ?? rv.key;
+    if (!voiceId) throw new McpToolError('Gemini created no voice id', { hint: 'Retry; if it persists, check gemini_list_voices with type for the new voice.' });
+    const model = typeof data.model === 'string' ? data.model.replace(/^models\//, '') : 'gemini-3.8-flash-tts';
+    const out: CreatedVoice = { voiceId, model };
+    if (data.type) out.type = data.type;
+    if (data.display_name) out.displayName = data.display_name;
+    const expire = data.expire_time ?? rv.expire_time;
+    if (expire) out.expireTime = expire;
+    const s = data.sample_audio as { mime_type?: string; data?: string } | undefined;
+    if (s?.data) out.sample = { base64: s.data, mimeType: s.mime_type ?? 'audio/wav' };
+    const usage = this.recordUsage(readUsage(data as never), model);
+    if (usage) out.usage = usage;
+    return out;
+  }
+
+  /** `DELETE /v1beta/voices/{id}` — stored voices only; immediate and final. */
+  async deleteVoice(id: string): Promise<void> {
+    if (!STORED_VOICE_ID.test(id)) {
+      throw new McpToolError(`Only a stored voice (voice_…) can be deleted, not "${id}".`, { hint: 'Find yours with gemini_list_voices type "prompted" or "replicated".' });
+    }
+    await this.call('DELETE', `/voices/${id}`);
   }
 
   /**

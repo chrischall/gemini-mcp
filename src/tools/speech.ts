@@ -12,12 +12,10 @@ import { attachCost } from '../pricing.js';
  * Text to speech, and the voice catalogue that feeds it. Probed live
  * 2026-12-05 — see docs/GEMINI-API.md "Speech" for what each choice rests on.
  *
+ * Custom voices are made by tools/voices.ts; any `voice_…` / `voicekey_…`
+ * id it returns is accepted by `voice` here.
+ *
  * Deliberately absent, each for a reason rather than for lack of time:
- * - Creating voices (design / remix / replication, `POST /voices`). Each makes
- *   persistent project state against a 200-voice cap with a one-year sliding
- *   TTL and no published price, and replication needs a consent recording
- *   from the speaker that an MCP caller cannot credibly supply. An EXISTING
- *   `voice_…` id is still accepted by `voice`.
  * - `background` / chaining: a call returns in seconds, and speech has no
  *   meaningful second turn.
  * - Telephony formats and `sample_rate`: schema-valid, no MCP use, and every
@@ -145,19 +143,21 @@ export function registerSpeechTools(server: McpServer, client: GeminiClient): vo
     {
       description:
         'Browse the TTS voice catalogue (~2,150 voices across 53 locales) for gemini_speech_generate, one page at a time. ' +
-        'Filter by language to find a voice that fits; each entry has a persona and description.',
+        'Filter by language or search the descriptions; your own custom voices (gemini_create_voice) are listed first.',
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       inputSchema: z.object({
+        search: z.string().min(1).optional().describe('Words to match in name or description, e.g. "calm narrator"'),
         language_code: z.string().optional().describe('BCP-47 language, e.g. en-GB, ja-JP'),
         region_code: z.string().optional().describe('Region, e.g. US, IN'),
         gender: z.enum(['female', 'male', 'neutral']).optional(),
-        type: z.enum(['prebuilt', 'replicated', 'prompted']).optional().describe('prebuilt (default catalogue) or this project\'s own voices'),
+        type: z.enum(['prebuilt', 'replicated', 'prompted']).optional().describe('prebuilt catalogue, or your own: prompted (designed/remixed), replicated (cloned)'),
         page_size: z.number().int().min(1).max(200).optional().describe('Voices per page (default 50, max 200)'),
         page_token: z.string().optional().describe('next_page_token from the previous page'),
       }),
     },
     async (args) => {
       const page = await client.listVoices({
+        search: args.search,
         languageCode: args.language_code,
         regionCode: args.region_code,
         gender: args.gender,

@@ -55,6 +55,18 @@ describe('manifest.json tools', () => {
     expect(Number(claimed![1])).toBe(declared);
   });
 
+  it('agrees with the count the README intro spells out', () => {
+    // Auto-review caught "Exposes thirteen tools" two tools after it stopped
+    // being true (#331). Spelled in words there, so compare in words.
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const declared = (JSON.parse(readFileSync(manifestPath, 'utf8')).tools as unknown[]).length;
+    const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
+      'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
+    const claimed = /Exposes (\w+) tools/.exec(readFileSync(join(root, 'README.md'), 'utf8'));
+    expect(claimed, 'README.md should state the tool count').not.toBeNull();
+    expect(claimed![1]).toBe(words[declared]);
+  });
+
   it('gives every declared tool a description, since the bundle shows them', () => {
     const tools = JSON.parse(readFileSync(manifestPath, 'utf8')).tools as Array<{ name: string; description?: string }>;
     expect(tools.filter((t) => !t.description?.trim()).map((t) => t.name)).toEqual([]);
