@@ -10,51 +10,46 @@ MCP server for Google Gemini media generation — natural-language **image**, **
 - **npm:** [npmjs.com/package/@chrischall/gemini-mcp](https://www.npmjs.com/package/@chrischall/gemini-mcp)
 - **Source:** [github.com/chrischall/gemini-mcp](https://github.com/chrischall/gemini-mcp)
 
+<!-- fleet:setup -->
 ## Setup
 
-### Option A — npx (recommended)
+### Hosted (claude.ai connector)
 
-Add to `.mcp.json` in your project or `~/.claude/mcp.json`:
+Add `https://mcp.nullnet.app/c/<account>/gemini/mcp` as a custom connector in claude.ai (Settings → Connectors), with your mcp-host account name for `<account>`. Nothing runs on your machine.
+
+### Local (Claude Code, Claude Desktop, any MCP client)
+
+Claude Desktop: install the `.mcpb` from the [releases](https://github.com/chrischall/gemini-mcp/releases).
+
+Anywhere else, add it to `.mcp.json` in your project (or `~/.claude.json`):
 
 ```json
 {
   "mcpServers": {
     "gemini": {
       "command": "npx",
-      "args": ["-y", "@chrischall/gemini-mcp"],
-      "env": {
-        "GEMINI_API_KEY": "your-api-key-here"
-      }
+      "args": ["-y", "@chrischall/gemini-mcp"]
     }
   }
 }
 ```
 
-### Option B — from source
+| Variable | Required | What |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | no | Your Google Gemini API key (aistudio.google.com/apikey) |
+| `GEMINI_IMAGE_MODEL` | no | Override the default image model (default: gemini-nano-banana-2.1) |
+| `GEMINI_OUTPUT_DIR` | no | Default directory for generated images (default: ~/Downloads/gemini-mcp). When set, a per-call output_dir must be inside it. |
+| `GEMINI_INPUT_DIR` | no | Directory to resolve bare input-image filenames against (e.g. an uploads folder) |
+| `GEMINI_UPLOAD_DIR` | no | Only allow local files inside this directory (or several, separated by : or ; on Windows) to be uploaded to the Gemini Files API. Also confines reference images when Reference Image Directory is blank. Leave blank for no restriction. |
+| `GEMINI_REFERENCE_DIR` | no | Only allow local reference images (the images / image paths sent to Gemini) from inside this directory (or several, separated by : or ; on Windows). Output Directory is always allowed too. Blank: falls back to Upload Directory; if that is blank too, no restriction. |
+| `GEMINI_TIMEOUT_MS` | no | Upstream request timeout in ms (default: 60000, or 120000 for 4K output) |
+| `GEMINI_HEARTBEAT_MS` | no | Progress-notification cadence in ms while a generation runs (default: 10000; 0 disables) — keeps MCP hosts that reset their timeout on progress from timing out long generations |
+| `GEMINI_CHAIN_RETRY_MS` | no | How long to wait out interactions-store lag when a chained call 404s (default: 120000; 0 disables retrying) |
+| `GEMINI_DEBUG` | no | When set, emit heartbeat diagnostics to stderr. Off by default. |
+| `GEMINI_RATE_CARD` | no | Override/extend the shipped USD-per-1M-token rates used by gemini_token_usage's cost estimate, e.g. {"gemini-3-pro-image":{"input":2,"text_output":12,"image_output":120}}. Malformed JSON is ignored (a bad card must not fail generations). |
+<!-- /fleet:setup -->
 
-```bash
-git clone https://github.com/chrischall/gemini-mcp
-cd gemini-mcp
-npm install && npm run build
-```
-
-Then add to `.mcp.json`:
-
-```json
-{
-  "mcpServers": {
-    "gemini": {
-      "command": "node",
-      "args": ["/path/to/gemini-mcp/dist/index.js"],
-      "env": {
-        "GEMINI_API_KEY": "your-api-key-here"
-      }
-    }
-  }
-}
-```
-
-Or use a `.env` file in the project directory with `GEMINI_API_KEY=<value>`.
+`GEMINI_API_KEY` is optional only so the server can boot and list its tools without it; every Gemini call needs it. Locally you can also put `GEMINI_API_KEY=<value>` in a `.env` file in the project directory.
 
 ### Getting your API key
 
@@ -63,15 +58,6 @@ Or use a `.env` file in the project directory with `GEMINI_API_KEY=<value>`.
 3. Copy the key and set it as `GEMINI_API_KEY`
 
 Note: Image generation requires a billing-enabled Google Cloud project.
-
-## Environment Variables
-
-| Variable | Required | Description |
-|---|---|---|
-| `GEMINI_API_KEY` | Yes | Your Google Gemini API key |
-| `GEMINI_IMAGE_MODEL` | No | Override the default image model (default: `gemini-nano-banana-2.1`) |
-| `GEMINI_OUTPUT_DIR` | No | Default directory for saved images (default: ~/Downloads/gemini-mcp) |
-| `GEMINI_INPUT_DIR` | No | Directory to resolve bare input-image filenames against (e.g. point at Cowork's `uploads/` folder so `images: ["house.jpg"]` works) |
 
 ## Tools
 
@@ -366,3 +352,9 @@ Condensed from Google's official Nano Banana prompting guide. Core rule:
 - **Best-performance languages:** EN, plus ar, de, es-MX, fr, hi, id, it, ja, ko, pt-BR, ru, ua, vi, zh-CN — prefer prompting in one of these.
 - Asking the *model* for "N images" in one prompt is unreliable (documented limitation) — use the `count` parameter instead; it makes N independent calls with distinct seeds.
 - Server logs to stderr only — stdout is reserved for JSON-RPC.
+
+<!-- fleet:context-groups -->
+## In context groups
+
+Gemini Images is not a member of any context group: no tool carries a `_meta.mint` hint.
+<!-- /fleet:context-groups -->
