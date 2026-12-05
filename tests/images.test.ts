@@ -175,7 +175,7 @@ describe('baseName', () => {
 describe('resolveOutputDir', () => {
   it('prefers per-call, falls back to ~/Downloads/gemini-mcp (never cwd) when env unset', () => {
     delete process.env.GEMINI_OUTPUT_DIR;
-    expect(resolveOutputDir('/tmp/x')).toBe('/tmp/x');
+    expect(resolveOutputDir(join(dir, 'x'))).toBe(join(dir, 'x'));
     const home = process.env.HOME;
     process.env.HOME = dir;
     try {

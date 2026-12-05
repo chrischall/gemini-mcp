@@ -2,8 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createTestHarness, parseToolResult } from '@chrischall/mcp-utils/test';
-import { callConfirmed, phaseOne } from '../confirm-helpers.js';
+import { createTestHarness, parseToolResult, callConfirmed, confirmPreview } from '@chrischall/mcp-utils/test';
 import { registerFileTools } from '../../src/tools/files.js';
 import { SessionState } from '../../src/session.js';
 import { createDiskSink, createR2Sink } from '../../src/storage/media.js';
@@ -138,9 +137,9 @@ describe('gemini_upload_file — data_base64 and path', () => {
 
     // A prompt-injected `path` would otherwise ship an arbitrary local file to
     // Google, so phase 1 must show the resolved path and upload nothing.
-    const first = await phaseOne(h, 'gemini_upload_file', { path: p });
+    const first = await confirmPreview(h, 'gemini_upload_file', { path: p });
     expect(first.preview).toMatchObject({ method: 'POST', path: '/upload/v1beta/files' });
-    expect(JSON.stringify(first.preview.willSend)).toContain(p);
+    expect(JSON.stringify((first.preview as { willSend: unknown }).willSend)).toContain(p);
     expect(uploadFile).not.toHaveBeenCalled();
 
     await callConfirmed(h, 'gemini_upload_file', { path: p });
@@ -170,8 +169,8 @@ describe('gemini_upload_file — data_base64 and path', () => {
     const uploadBytes = vi.fn();
     const h = await createTestHarness((s) => registerFileTools(s, stub({ uploadFile, uploadBytes })));
 
-    const { preview } = await phaseOne(h, 'gemini_upload_file', { path: p });
-    expect(JSON.stringify(preview.willSend)).toContain(`"mimeType":"${mime}"`);
+    const { preview } = await confirmPreview(h, 'gemini_upload_file', { path: p });
+    expect(JSON.stringify((preview as { willSend: unknown }).willSend)).toContain(`"mimeType":"${mime}"`);
 
     await callConfirmed(h, 'gemini_upload_file', { path: p });
     await h.close();
@@ -201,8 +200,8 @@ describe('gemini_upload_file — data_base64 and path', () => {
     expect(uploadFile).not.toHaveBeenCalled();
 
     // An explicit mime_type is the escape hatch, in the preview and the upload.
-    const { preview } = await phaseOne(h, 'gemini_upload_file', { path: p, mime_type: 'application/pdf' });
-    expect(JSON.stringify(preview.willSend)).toContain('"mimeType":"application/pdf"');
+    const { preview } = await confirmPreview(h, 'gemini_upload_file', { path: p, mime_type: 'application/pdf' });
+    expect(JSON.stringify((preview as { willSend: unknown }).willSend)).toContain('"mimeType":"application/pdf"');
     await callConfirmed(h, 'gemini_upload_file', { path: p, mime_type: 'application/pdf' });
     await h.close();
     expect(uploadFile).toHaveBeenCalledWith(p, 'application/pdf', 'mystery.xyz');
@@ -455,7 +454,7 @@ describe('gemini_delete_file', () => {
   it('previews on the first call (phase 1) and deletes nothing', async () => {
     const deleteFile = vi.fn();
     const h = await createTestHarness((s) => registerFileTools(s, stub({ deleteFile })));
-    const first = await phaseOne(h, 'gemini_delete_file', { file_uri: 'files/a1' });
+    const first = await confirmPreview(h, 'gemini_delete_file', { file_uri: 'files/a1' });
     await h.close();
 
     expect(first.preview).toMatchObject({ method: 'DELETE', path: '/v1beta/files/a1' });

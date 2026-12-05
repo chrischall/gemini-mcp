@@ -2,8 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { mkdtempSync, rmSync, existsSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, basename } from 'node:path';
-import { createTestHarness, parseToolResult } from '@chrischall/mcp-utils/test';
-import { callConfirmed } from '../confirm-helpers.js';
+import { createTestHarness, parseToolResult, callConfirmed } from '@chrischall/mcp-utils/test';
 import { registerInteractTools } from '../../src/tools/interact.js';
 import { client } from '../../src/client.js';
 
