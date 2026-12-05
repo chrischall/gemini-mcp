@@ -100,11 +100,14 @@ export const RATE_CARD: Readonly<Record<string, ModelRates>> = Object.freeze({
   // from flash-image), along with a $0.50 input and $3.00 text rate that were
   // both a third of the real figures. Every number here is now quoted.
   'gemini-omni-flash': { input: 1.5, text_output: 9.0, video_output: 17.5 },
-  // The GA model (2026-08-27) bills at the preview's rates. It needs its own
-  // key: `normalizeModel` strips a `-preview` suffix and nothing else, so
-  // `gemini-omni-1.1-flash` would otherwise price as undefined — and undefined
-  // is what the server's DEFAULT video model would have reported.
-  'gemini-omni-1.1-flash': { input: 1.5, text_output: 9.0, video_output: 17.5 },
+  // omni 1.2 (2026-11-05) cut video output 30%: $12/1M, ~$0.07/second. A 3s
+  // 360p clip measured live 2026-12-05 at 5,793 video tokens, $0.0695. Each
+  // GA id needs its own key: `normalizeModel` strips a `-preview` suffix and
+  // nothing else, so an unlisted id prices as undefined.
+  'gemini-omni-1.2-flash': { input: 1.5, text_output: 9.0, video_output: 12.0 },
+  // 1.1 (GA 2026-08-27) launched at the preview's $17.50, but from 2026-12-03
+  // Google routes it to 1.2 and bills it at 1.2 rates — so it prices as 1.2.
+  'gemini-omni-1.1-flash': { input: 1.5, text_output: 9.0, video_output: 12.0 },
   // Lyria bills per song, so tokens describe the work and not the bill.
   'lyria-3-clip': { input: 0, text_output: 0, per_generation: 0.04 },
   'lyria-3-pro': { input: 0, text_output: 0, per_generation: 0.08 },

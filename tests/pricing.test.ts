@@ -140,21 +140,29 @@ describe('video and music', () => {
     expect(estimateCost('gemini-omni-flash-preview', oneSecond)?.usd).toBeCloseTo(0.10136, 5);
   });
 
-  it('prices the GA omni model, not just the preview it replaces', () => {
-    // The default video model moved to gemini-omni-1.1-flash when the preview
-    // was given a 2026-09-30 shutdown date. `normalizeModel` only strips a
-    // `-preview` suffix, so the GA id does NOT fall back to the old entry: it
-    // needs a key of its own, or every video call prices as undefined.
+  it('prices omni 1.2 at its own, lower video rate ($12/1M, 2026-11-05)', () => {
+    // Measured live 2026-12-05: a 3s 360p clip from gemini-omni-1.2-flash
+    // reported 5,793 video output tokens — $0.0695 at $12/1M, the ~$0.07/s
+    // Google quotes for 1.2.
+    const clip3s = { input_tokens: 7, output_tokens: 5793, total_tokens: 6264, video_tokens: 5793 };
+    expect(estimateCost('gemini-omni-1.2-flash', clip3s)!.breakdown.video_usd).toBeCloseTo(0.069516, 5);
+  });
+
+  it('prices 1.1 at the 1.2 rate, because that is what Google now bills it at', () => {
+    // From 2026-12-03 a gemini-omni-1.1-flash request is served by 1.2 and
+    // billed at 1.2 rates. Keeping $17.50 would overstate every such call.
     const oneSecond = { input_tokens: 0, output_tokens: 5792, total_tokens: 5792, video_tokens: 5792 };
-    expect(estimateCost('gemini-omni-1.1-flash', oneSecond)?.usd).toBeCloseTo(0.10136, 5);
+    expect(estimateCost('gemini-omni-1.1-flash', oneSecond)?.usd).toBeCloseTo(0.069504, 5);
   });
 
   it('prices the 360p clip measured live at the figure the token count implies', () => {
     // 2026-09-09: a 10s 360p clip from gemini-omni-1.1-flash reported 19,310
-    // video output tokens. At $17.50/1M that is $0.34 — the number that makes
-    // `resolution` a cost lever rather than a cosmetic one.
+    // video output tokens — $0.34 at the $17.50/1M then in force, the number
+    // that made `resolution` a cost lever rather than a cosmetic one. The same
+    // clip today, billed at the 1.2 rate 1.1 now routes to, is $0.23.
     const clip360p = { input_tokens: 12, output_tokens: 19992, total_tokens: 20461, video_tokens: 19310 };
-    expect(estimateCost('gemini-omni-1.1-flash', clip360p)!.breakdown.video_usd).toBeCloseTo(0.3379, 4);
+    expect(estimateCost('gemini-omni-flash', clip360p)!.breakdown.video_usd).toBeCloseTo(0.3379, 4);
+    expect(estimateCost('gemini-omni-1.1-flash', clip360p)!.breakdown.video_usd).toBeCloseTo(0.23172, 5);
   });
 
   it('bills a Lyria song per generation, ignoring its token counts', () => {

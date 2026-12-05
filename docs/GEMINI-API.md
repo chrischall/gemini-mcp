@@ -28,6 +28,18 @@ in this file or the fixtures (a models list and a redacted 1×1 image).
 `gemini-nano-banana-2.1`, now the default. Omni and Lyria defaults unchanged;
 `lyria-3-pro-preview` lists `lyria-3.5` as its replacement (no shutdown date).
 
+**Model currency check (2026-12-05, `GET /v1beta/models` against a funded key,
+cross-read with the changelog).** `gemini-omni-1.2-flash` went GA 2026-11-05
+(3-15s clips, video output $12/1M vs $17.50) and **since 2026-12-03 every
+`gemini-omni-1.1-flash` request is served by 1.2 and billed at 1.2 rates** — so
+`DEFAULT_VIDEO_MODEL` moved to 1.2 and 1.1 now prices at the 1.2 rate. See
+"omni 1.2 and `duration`" below. Images and Lyria unchanged: `gemini-nano-banana-2.1`
+is still the newest image model, and no Lyria entry has a GA or shutdown date
+beyond `lyria-3.5`. Gemini 4 (Argon/Carbon/Hydrogen/Neon) is text-out — Carbon's
+model page lists image generation as unsupported. New and not yet used:
+`gemini-3.8-flash-tts` / `gemini-3.8-flash-lite-tts` (GA 2026-09-22) and the
+`/v1beta/voices` endpoint.
+
 **Model currency check (2026-09-09, `GET /v1beta/models` against a funded key,
 cross-read with the changelog/deprecations pages).** ⚠️ **`gemini-omni-flash-preview`
 shuts down 2026-09-30** — it was this server's `DEFAULT_VIDEO_MODEL` until this
@@ -524,6 +536,26 @@ Lifecycle verbs, as observed:
   interaction that cannot be read keeps the honest "was lost" error rather than
   being papered over.
 
+### omni 1.2 and `duration` (verified live 2026-12-05)
+
+- **`response_format.duration` exists now**, as a `"<n>s"` string. Placement
+  settled for free: `{"duration":"banana"}` in `response_format` answers
+  `Invalid input at 'response_format'` (a known field, bad value), while the
+  same key in `generation_config.video_config` is `Unknown parameter`.
+- **The format check and the range check are separate layers.** With a bogus
+  `resolution` alongside, `"99s"`, `"2s"`, `"3.5s"` and even a bare number all
+  pass format and only the resolution is reported — so the range cannot be
+  probed for free.
+- **Range, paid for once:** `"16s"` →
+  `400 Requested video duration 16s 0ns exceeds the maximum allowed 15s 0ns`
+  before anything generated; `"3s"` at 360p → a 640×360, 3.03s MP4 that
+  reported 5,793 video output tokens (≈$0.0695 at $12/1M — Google's ~$0.07/s).
+  The response's `model` field read `gemini-omni-1.2-flash`.
+- The tool exposes it as `duration_seconds`, an integer 3-15 checked by the
+  schema, so an out-of-range ask never reaches the API. The 1.2 docs also say
+  two-frame interpolation is capped at 10s; that is left to the API to refuse
+  (DOCS-ONLY, unprobed).
+
 ### omni GA and the Lyria request shape (verified live 2026-09-09)
 
 A funded-key pass over `GET /v1beta/models` plus schema probes. Most of it cost
@@ -551,6 +583,8 @@ would otherwise have priced the server's *default* video model as undefined.
   then last frame, plus a transition prompt.
 - **`duration_seconds` / `fps` do not exist**, on `response_format` or on
   `video_config`. Length is whatever the model decides from the prompt.
+  *(Superseded 2026-12-05: omni 1.2 takes `response_format.duration` — see
+  above. `fps` is still absent.)*
 - **`delivery` is still `inline | uri`.** The docs now say `base64`; the API
   does not accept it. Unchanged behaviour, but don't "fix" the enum to match
   the prose.

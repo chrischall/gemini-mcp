@@ -63,7 +63,7 @@ live('video — the GA omni model and its resolution lever', () => {
     expect(r.videos[0].mimeType).toBe('video/mp4');
     expect(r.videos[0].base64.length).toBeGreaterThan(1000);
     // Priced from the model that actually ran, not from the preview it replaced.
-    expect(DEFAULT_VIDEO_MODEL).toBe('gemini-omni-1.1-flash');
+    expect(DEFAULT_VIDEO_MODEL).toBe('gemini-omni-1.2-flash');
     expect(r.usage?.video_tokens ?? 0).toBeGreaterThan(0);
   }, 900_000);
 });
