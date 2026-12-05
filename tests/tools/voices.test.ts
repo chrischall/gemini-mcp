@@ -80,16 +80,19 @@ describe('gemini_create_voice', () => {
     await h.close();
   });
 
-  it('accepts base64 recordings and an unstored clone (7-day voicekey)', async () => {
-    const spy = vi.spyOn(client, 'createVoice').mockResolvedValue({ voiceId: 'voicekey_1', type: 'replicated', expireTime: 'e7' });
+  it('accepts base64 recordings, and offers no unstored clone', async () => {
+    const spy = vi.spyOn(client, 'createVoice').mockResolvedValue({ voiceId: 'voice_c', type: 'replicated', expireTime: 'e' });
     const h = await harness();
-    const res = await callConfirmed(h, 'gemini_create_voice', {
-      kind: 'clone', store: false, source_audio: { data_base64: WAV_B64 }, consent_audio: { data_base64: `data:audio/wav;base64,${WAV_B64}` },
+    await callConfirmed(h, 'gemini_create_voice', {
+      kind: 'clone', source_audio: { data_base64: WAV_B64 }, consent_audio: { data_base64: `data:audio/wav;base64,${WAV_B64}` },
     });
     expect(spy).toHaveBeenCalledWith(expect.objectContaining({
-      store: false, source: { base64: WAV_B64, mimeType: 'audio/wav' }, consent: { base64: WAV_B64, mimeType: 'audio/wav' },
+      source: { base64: WAV_B64, mimeType: 'audio/wav' }, consent: { base64: WAV_B64, mimeType: 'audio/wav' },
     }));
-    expect(parseToolResult<{ voice_id: string; hint: string }>(res).hint).toMatch(/7 days/);
+    expect(spy.mock.calls[0][0]).not.toHaveProperty('store');
+    const { tools } = await h.client.listTools();
+    const props = (tools.find((t) => t.name === 'gemini_create_voice')!.inputSchema as { properties: Record<string, unknown> }).properties;
+    expect(props).not.toHaveProperty('store');
     await h.close();
   });
 
@@ -104,7 +107,6 @@ describe('gemini_create_voice', () => {
       ['remix with gender', { kind: 'remix', base_voice: 'Puck', description: 'x', gender: 'male' }],
       ['clone without consent', { kind: 'clone', source_audio: audio }],
       ['clone with a description', { kind: 'clone', source_audio: audio, consent_audio: audio, description: 'x' }],
-      ['store on a prompted voice', { kind: 'design', description: 'x', store: false }],
       ['a recording given two ways', { kind: 'clone', source_audio: { data_base64: WAV_B64, path: '/x.wav' }, consent_audio: audio }],
       ['a recording given no way', { kind: 'clone', source_audio: {}, consent_audio: audio }],
     ];

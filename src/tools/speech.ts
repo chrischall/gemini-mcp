@@ -12,8 +12,8 @@ import { attachCost } from '../pricing.js';
  * Text to speech, and the voice catalogue that feeds it. Probed live
  * 2026-12-05 — see docs/GEMINI-API.md "Speech" for what each choice rests on.
  *
- * Custom voices are made by tools/voices.ts; any `voice_…` / `voicekey_…`
- * id it returns is accepted by `voice` here.
+ * Custom voices are made by tools/voices.ts; the `voice_…` id it returns is
+ * accepted by `voice` here.
  *
  * Deliberately absent, each for a reason rather than for lack of time:
  * - `background` / chaining: a call returns in seconds, and speech has no

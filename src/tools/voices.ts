@@ -67,7 +67,7 @@ export function registerVoiceTools(server: McpServer, client: GeminiClient): voi
       description:
         'Create a reusable custom voice for gemini_speech_generate. kind "design": from a `description` of the persona. ' +
         'kind "remix": `base_voice` (any voice) changed by a `description` of the edit. kind "clone": a real adult speaker from ' +
-        `\`source_audio\` (10-30s of clean speech, WAV preferred) plus \`consent_audio\` of the same person saying exactly: "${CONSENT_EN}" ` +
+        `\`source_audio\` (10-30s of clean speech; WAV, MP3 or M4A) plus \`consent_audio\` of the same person saying exactly: "${CONSENT_EN}" ` +
         'Google verifies the consent and rejects synthetic audio. Returns a voice_… id (1-year expiry, renewed on use; 200 per project) ' +
         'and, for design/remix, a preview sample. About $0.007 each. ' + confirmNote(),
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
@@ -80,7 +80,6 @@ export function registerVoiceTools(server: McpServer, client: GeminiClient): voi
         language_code: z.string().optional().describe('design only, e.g. en-GB'),
         source_audio: audioSource.optional().describe('clone: the speaker'),
         consent_audio: audioSource.optional().describe('clone: the same speaker reading the consent sentence'),
-        store: z.boolean().optional().describe('clone only. false returns a 7-day voicekey_… that stores nothing'),
         output_dir: z.string().optional().describe('Where to write the preview sample'),
         inline: z.boolean().optional().describe('Return the preview inline instead of writing it'),
         timeout_ms: timeoutMsSchema,
@@ -96,10 +95,10 @@ export function registerVoiceTools(server: McpServer, client: GeminiClient): voi
       };
       if (args.kind === 'design') {
         if (!args.description) refuse('kind "design" needs a `description` of the voice.');
-        forbid(['base_voice', 'source_audio', 'consent_audio', 'store']);
+        forbid(['base_voice', 'source_audio', 'consent_audio']);
       } else if (args.kind === 'remix') {
         if (!args.base_voice || !args.description) refuse('kind "remix" needs `base_voice` and a `description` of the change.');
-        forbid(['gender', 'language_code', 'source_audio', 'consent_audio', 'store']);
+        forbid(['gender', 'language_code', 'source_audio', 'consent_audio']);
       } else {
         if (!args.source_audio || !args.consent_audio) refuse('kind "clone" needs both `source_audio` and `consent_audio`.');
         forbid(['description', 'base_voice', 'gender', 'language_code']);
@@ -139,7 +138,6 @@ export function registerVoiceTools(server: McpServer, client: GeminiClient): voi
         languageCode: args.language_code,
         source: source && { base64: source.base64, mimeType: source.mimeType },
         consent: consent && { base64: consent.base64, mimeType: consent.mimeType },
-        store: args.store,
         timeoutMs: args.timeout_ms,
       };
       const fingerprint = fingerprintRequest('gemini_create_voice', { ...opts, timeoutMs: undefined });
@@ -151,9 +149,7 @@ export function registerVoiceTools(server: McpServer, client: GeminiClient): voi
         if (v.expireTime) meta.expire_time = v.expireTime;
         if (v.usage) meta.usage = v.usage;
         if (v.model) attachCost(meta, v.model, v.usage);
-        meta.hint = v.voiceId.startsWith('voicekey_')
-          ? `Pass voice: "${v.voiceId}" to gemini_speech_generate. Unstored: it expires in 7 days and is renewed only by cloning again.`
-          : `Pass voice: "${v.voiceId}" to gemini_speech_generate (single voice). Each use renews its 1-year expiry; delete it with gemini_delete_voice.`;
+        meta.hint = `Pass voice: "${v.voiceId}" to gemini_speech_generate (single voice). Each use renews its 1-year expiry; delete it with gemini_delete_voice.`;
         if (!v.sample) return minifiedResult(meta);
         const named: NamedMedia[] = [{ media: v.sample, base: `voice-${slugify(v.displayName ?? v.voiceId)}-sample` }];
         return emitMedia(named, 'audio', { inline: args.inline, output_dir: args.output_dir, sink: client.mediaSink, sidecar: { prompt: args.description ?? '' } }, meta);

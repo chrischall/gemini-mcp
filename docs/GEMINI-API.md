@@ -612,9 +612,22 @@ afterwards (`type=prompted` lists 0).
   "Unknown parameter", so no Files-API promotion. Missing consent →
   `400 Missing consent_audio.` A TTS-generated WAV as both clips →
   `FINISH_REASON_INPUT_VR_TAKEDOWN` "Consent flow failed … The recorded phrase
-  didn't match the text on screen." **A successful clone has not been run**
-  (it needs a real person's recordings), so the success response's field
-  names are DOCS-ONLY; `createVoice` reads `id ?? key ?? replicated_voice.{id,key}`.
+  didn't match the text on screen."
+- **A real clone, unstored (2026-12-05, the user's own Voice Memos recording
+  of the consent sentence, sent as both clips):** accepted. Response:
+  `{model, key: "voicekey_…", type: "replicated", expire_time: +7 days}` —
+  top-level `key`, no `id`, **no `usage`**. The voicekey worked as a `voice`
+  in `speech_config` (a 2.9s test clip). Two things fell out of it:
+  - **The voicekey is 328,577 characters** of base64 (`/+=` included). As a
+    tool result that is ~80k tokens, and it would have to be pasted into every
+    speech call — so the server never asks for one: clones are always
+    `store: true` and come back as a short `voice_…`.
+  - **The 10-30s source length is not enforced**: 6.2s of speech was accepted.
+  - **M4A is accepted as-is** — `audio/mp4`, `audio/m4a` and `audio/aac` all
+    worked for the same Voice Memos file — so `audio-input.ts` recognises the
+    `ftyp` + `M4A ` header rather than demanding a WAV conversion.
+- **A STORED clone's response has not been seen** — `createVoice` reads
+  `id ?? replicated_voice.id` and refuses a response carrying only a `key`.
 - **List:** `type=prompted|replicated` returns only your voices (newest
   first; no `sample_audio`). `search=` matches name and description
   (verified). `GET /voices/{id}` works for custom ids and returns the sample.
