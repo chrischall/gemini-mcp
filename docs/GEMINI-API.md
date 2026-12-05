@@ -626,8 +626,14 @@ afterwards (`type=prompted` lists 0).
   - **M4A is accepted as-is** — `audio/mp4`, `audio/m4a` and `audio/aac` all
     worked for the same Voice Memos file — so `audio-input.ts` recognises the
     `ftyp` + `M4A ` header rather than demanding a WAV conversion.
-- **A STORED clone's response has not been seen** — `createVoice` reads
-  `id ?? replicated_voice.id` and refuses a response carrying only a `key`.
+- **A stored clone, end to end (2026-12-05, the user's own recordings: 30s
+  of natural speech as 24kHz mono WAV + the consent memo):** response
+  `{id: "voice_…", model, type: "replicated", expire_time: +1 year,
+  display_name}` — top-level `id`, **no `usage`, no `sample_audio`** (so no
+  preview file and no cost estimate; whether replication is billed at all is
+  unknown). Listed under `type=replicated`; synthesized fine. `createVoice`
+  reads `id ?? replicated_voice.id` and refuses a response carrying only a
+  `key`.
 - **List:** `type=prompted|replicated` returns only your voices (newest
   first; no `sample_audio`). `search=` matches name and description
   (verified). `GET /voices/{id}` works for custom ids and returns the sample.
