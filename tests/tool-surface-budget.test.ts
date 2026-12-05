@@ -6,7 +6,7 @@ import { GeminiClient } from '../src/client.js';
 /**
  * The tool surface is a standing token cost.
  *
- * Every request a host makes carries the whole `tools/list` payload — 13 tools
+ * Every request a host makes carries the whole `tools/list` payload — 15 tools
  * of descriptions and JSON Schema — before the conversation has said anything.
  * At roughly four bytes to the token it was ~11.9k tokens before the trim that
  * introduced this test, which is real money on every single call and context
@@ -31,8 +31,12 @@ import { GeminiClient } from '../src/client.js';
  * description (it tells the model never to invent or reuse a token) and a
  * one-sentence note on the two-step flow — 47,882 bytes, ~4.4KB of it that.
  * Room for a parameter or two above that, still not a licence to drift.
+ *
+ * Raised deliberately to 54,000 for speech (2026-12-05): 48,997 bytes before,
+ * 53,349 after — gemini_speech_generate (3.4KB, the leanest generation tool)
+ * plus gemini_list_voices (1KB). A new output modality, not drift.
  */
-const BUDGET_BYTES = 49_000;
+const BUDGET_BYTES = 54_000;
 
 /** No single tool should dominate — the largest today is ~7.5KB. */
 const PER_TOOL_BUDGET_BYTES = 9_000;
