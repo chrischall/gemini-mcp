@@ -15,7 +15,7 @@ import type { InlineAudio } from './client.js';
 export const AUDIO_MAX_BYTES = 15 * 1024 * 1024;
 
 const EXT_MIME: Record<string, string> = {
-  wav: 'audio/wav', mp3: 'audio/mp3', flac: 'audio/flac', ogg: 'audio/ogg', aiff: 'audio/aiff', aif: 'audio/aiff', aac: 'audio/aac',
+  wav: 'audio/wav', mp3: 'audio/mp3', m4a: 'audio/mp4', flac: 'audio/flac', ogg: 'audio/ogg', aiff: 'audio/aiff', aif: 'audio/aiff', aac: 'audio/aac',
 };
 
 /** Identify audio from its first bytes; `undefined` when it is not audio we know. */
@@ -27,6 +27,10 @@ export function sniffAudioMime(b: Uint8Array): string | undefined {
   if (b.length >= 4 && ascii(0, 4) === 'fLaC') return 'audio/flac';
   if (b.length >= 4 && ascii(0, 4) === 'OggS') return 'audio/ogg';
   if (b.length >= 12 && ascii(0, 4) === 'FORM' && /^AIF[FC]$/.test(ascii(8, 12))) return 'audio/aiff';
+  // ISO-BMFF with an audio brand — what Voice Memos (Mac/iPhone) records.
+  // Accepted by the clone endpoint as audio/mp4 (live 2026-12-05). Only the
+  // M4A/M4B brands: `isom`/`mp42` are as likely to be video.
+  if (b.length >= 12 && ascii(4, 8) === 'ftyp' && /^M4[AB] $/.test(ascii(8, 12))) return 'audio/mp4';
   return undefined;
 }
 
@@ -46,7 +50,7 @@ export async function readAudioPath(p: string): Promise<InlineAudio & { path: st
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const ext = path.includes('.') ? path.slice(path.lastIndexOf('.') + 1).toLowerCase() : '';
   const mimeType = sniffAudioMime(bytes) ?? EXT_MIME[ext];
-  if (!mimeType) throw new McpToolError(`${path} is not audio this server recognises (WAV, MP3, FLAC, OGG, AIFF, AAC).`);
+  if (!mimeType) throw new McpToolError(`${path} is not audio this server recognises (WAV, MP3, M4A, FLAC, OGG, AIFF, AAC).`);
   return { base64: bytesToBase64(bytes), mimeType, path, size: bytes.length };
 }
 

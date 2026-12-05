@@ -488,12 +488,10 @@ export interface CreateVoiceOpts {
   languageCode?: string;
   source?: InlineAudio;
   consent?: InlineAudio;
-  /** clone only; prompted voices REQUIRE true ("Prompted voice creation requires store=true."). */
-  store?: boolean;
   timeoutMs?: number;
 }
 export interface CreatedVoice {
-  /** `voice_…` when stored; `voicekey_…` for an unstored clone. */
+  /** Always a stored `voice_…` — see {@link GeminiClient.createVoice} on why never a voicekey. */
   voiceId: string;
   type?: string;
   displayName?: string;
@@ -1351,6 +1349,12 @@ export class GeminiClient {
    *
    * No `model` is sent: naming Flash-Lite is refused for design, and the
    * default creation model's voices synthesize on either TTS model.
+   *
+   * Always `store: true`, clones included. Prompted voices require it; an
+   * unstored clone answers with a `voicekey_…` that measured 328,577 chars
+   * live (2026-12-05) — ~80k tokens of tool result that would have to be
+   * pasted back into every speech call. A stored clone is a short id the
+   * caller can delete.
    */
   async createVoice(opts: CreateVoiceOpts): Promise<CreatedVoice> {
     const voice: Record<string, unknown> = {};
@@ -1370,7 +1374,7 @@ export class GeminiClient {
         ? { base_voice: opts.baseVoice, input: opts.description }
         : { input: opts.description };
     }
-    const body = { store: opts.kind === 'clone' ? opts.store !== false : true, voice };
+    const body = { store: true, voice };
 
     let data: Record<string, any>;
     try {
@@ -1393,7 +1397,9 @@ export class GeminiClient {
       throw err;
     }
     const rv = (data.replicated_voice ?? {}) as Record<string, any>;
-    const voiceId: string | undefined = data.id ?? data.key ?? rv.id ?? rv.key;
+    // A stored voice's id. Never `key`: should a voicekey come back anyway,
+    // relaying it would put ~328KB into the caller's context.
+    const voiceId: string | undefined = data.id ?? rv.id;
     if (!voiceId) throw new McpToolError('Gemini created no voice id', { hint: 'Retry; if it persists, check gemini_list_voices with type for the new voice.' });
     const model = typeof data.model === 'string' ? data.model.replace(/^models\//, '') : 'gemini-3.8-flash-tts';
     const out: CreatedVoice = { voiceId, model };

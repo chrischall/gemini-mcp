@@ -84,21 +84,24 @@ describe('createVoice', () => {
     expect(r.usage?.audio_tokens).toBe(625);
   });
 
-  it('returns the voicekey for an unstored clone, wherever the response puts it', async () => {
-    // REST shape for store:false is docs-only (the SDK names it
-    // replicated_voice.key); read both rather than guess one.
-    for (const body of [
-      { type: 'replicated', key: 'voicekey_1', expire_time: 'e7' },
-      { replicated_voice: { key: 'voicekey_1', expire_time: 'e7' } },
-    ]) {
-      const f = fake(() => ({ body }));
-      const r = await client(f.fn).createVoice({
-        kind: 'clone', store: false,
-        source: { base64: 'A', mimeType: 'audio/wav' }, consent: { base64: 'B', mimeType: 'audio/wav' },
-      });
-      expect(f.calls[0].body?.store).toBe(false);
-      expect(r).toMatchObject({ voiceId: 'voicekey_1', expireTime: 'e7' });
-    }
+  it('always stores a clone: the unstored voicekey is ~328KB, unusable through MCP', async () => {
+    // Live 2026-12-05: store:false answered {key: "voicekey_…" (328,577 chars),
+    // type, expire_time +7d}. That key is ~80k tokens of tool result, must be
+    // pasted back into every speech call, and is base64 (/+=) — so the client
+    // never asks for one; a stored clone is a short voice_… id.
+    const f = fake(() => ({ body: { id: 'voice_c', type: 'replicated', expire_time: 'e' } }));
+    const r = await client(f.fn).createVoice({
+      kind: 'clone', source: { base64: 'A', mimeType: 'audio/wav' }, consent: { base64: 'B', mimeType: 'audio/wav' },
+    });
+    expect(f.calls[0].body?.store).toBe(true);
+    expect(r).toMatchObject({ voiceId: 'voice_c', type: 'replicated' });
+  });
+
+  it('refuses to hand back a voicekey if one ever arrives instead of an id', async () => {
+    const f = fake(() => ({ body: { type: 'replicated', key: 'voicekey_' + 'x'.repeat(1000) } }));
+    await expect(client(f.fn).createVoice({
+      kind: 'clone', source: { base64: 'A', mimeType: 'audio/wav' }, consent: { base64: 'B', mimeType: 'audio/wav' },
+    })).rejects.toThrow(/no voice id/i);
   });
 
   it('explains the bare 500 a remix gets from a base_voice that does not exist', async () => {
