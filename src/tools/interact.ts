@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/server';
-import { McpToolError, ApiError, readEnvVar } from '@chrischall/mcp-utils';
+import { McpToolError, ApiError, readEnvVar, messageOf } from '@chrischall/mcp-utils';
 import { resolveModel } from '../models.js';
 import { ChainedRequest404Error, type GeminiClient, type ImageInput } from '../client.js';
 import { slugify, baseName, resolveImagePath, writeSidecar, lookupOutputDir, readOutputImageAsInline } from '../images.js';
@@ -351,7 +351,7 @@ export function registerInteractTools(server: McpServer, client: GeminiClient): 
           try {
             for (const p of paths) await writeSidecar(p, { ...meta, images: paths });
           } catch (err) {
-            meta.sidecar_error = err instanceof Error ? err.message : String(err);
+            meta.sidecar_error = messageOf(err);
           }
         });
       });

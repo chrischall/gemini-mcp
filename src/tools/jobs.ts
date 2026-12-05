@@ -1,6 +1,6 @@
 import type { CallToolResult, McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { McpToolError, minifiedResult } from '@chrischall/mcp-utils';
+import { McpToolError, minifiedResult, messageOf } from '@chrischall/mcp-utils';
 import { TERMINAL_INTERACTION_STATUSES, type GeminiClient } from '../client.js';
 import { emitMedia, type NamedMedia } from './shared.js';
 import { slugify } from '../images.js';
@@ -82,7 +82,7 @@ async function recoverFromInteraction(
     // 400 and never become retrievable. Say so on top of the real error rather
     // than pretending the output is somewhere.
     throw new McpToolError(
-      `${errorMessage(original)} Its upstream interaction "${interactionId}" could not be read either (${errorMessage(probeErr)}), so the output is not recoverable.`,
+      `${messageOf(original)} Its upstream interaction "${interactionId}" could not be read either (${messageOf(probeErr)}), so the output is not recoverable.`,
       { hint: 'Any media the lost run did write is still listed by gemini_list_recent_media. Otherwise the generation has to be re-run.' },
     );
   }
@@ -162,6 +162,3 @@ function isInFlight(err: unknown): boolean {
   return status === 403 || status === 404;
 }
 
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}

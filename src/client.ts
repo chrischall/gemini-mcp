@@ -1,5 +1,5 @@
 import { basename } from 'node:path';
-import { readEnvVar, McpToolError, ApiError, createApiClient, formatApiError, fileBlob, type ApiClient } from '@chrischall/mcp-utils';
+import { readEnvVar, McpToolError, ApiError, createApiClient, formatApiError, fileBlob, type ApiClient, messageOf } from '@chrischall/mcp-utils';
 import { resolveModel, filterImageModels, DEFAULT_VIDEO_MODEL, DEFAULT_MUSIC_MODEL, DEFAULT_SPEECH_MODEL, DEFAULT_SPEECH_VOICE, type GeminiModel, type RawModel } from './models.js';
 import { readUsage, type TokenUsage } from './usage.js';
 import { createDiskSink, createR2Sink, tenantIdFor, type MediaSink } from './storage/media.js';
@@ -1615,7 +1615,7 @@ export class GeminiClient {
         lastPollError = undefined;
       } catch (err) {
         if (!isTransientPoll(err)) throw err;
-        lastPollError = err instanceof Error ? err.message : String(err);
+        lastPollError = messageOf(err);
         // Keep the last known interaction (its id is all the next poll needs).
       }
     }

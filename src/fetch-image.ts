@@ -1,4 +1,4 @@
-import { McpToolError, readEnvVar } from '@chrischall/mcp-utils';
+import { McpToolError, readEnvVar, messageOf } from '@chrischall/mcp-utils';
 import { createPublicOnlyDispatcher, isPublicAddress, type Resolver } from '@chrischall/mcp-utils/netguard';
 import { fetch as undiciFetch } from 'undici';
 import { formatMb } from './bytes.js';
@@ -209,7 +209,7 @@ function fetchFailure(err: unknown, current: string, requested: string, timeoutM
     });
   }
   return new McpToolError(
-    `Could not fetch ${describeUrl(current, requested)}: ${err instanceof Error ? err.message : String(err)}`,
+    `Could not fetch ${describeUrl(current, requested)}: ${messageOf(err)}`,
     { hint: 'Check the URL is reachable from the server and serves the image without authentication.' },
   );
 }
