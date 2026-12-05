@@ -42,8 +42,8 @@ function capture(steps: unknown[]): { fn: typeof fetch; bodies: Body[] } {
 }
 
 describe('video — omni GA', () => {
-  it('defaults to the GA omni model, not the preview that shuts down 2026-09-30', () => {
-    expect(DEFAULT_VIDEO_MODEL).toBe('gemini-omni-1.1-flash');
+  it('defaults to omni 1.2 — Google has routed 1.1 to it (at 1.2 rates) since 2026-12-03', () => {
+    expect(DEFAULT_VIDEO_MODEL).toBe('gemini-omni-1.2-flash');
   });
 
   it('sends resolution in response_format when the caller asks for one', async () => {
@@ -52,7 +52,26 @@ describe('video — omni GA', () => {
     const c = new GeminiClient({ fetchImpl: cap.fn });
     await c.generateVideo({ input: 'a red balloon', resolution: '360p', delivery: 'inline' });
     expect(cap.bodies[0].response_format?.resolution).toBe('360p');
-    expect(cap.bodies[0].model).toBe('gemini-omni-1.1-flash');
+    expect(cap.bodies[0].model).toBe('gemini-omni-1.2-flash');
+  });
+
+  it('sends duration as the "<n>s" string omni takes, inside response_format', async () => {
+    // Probed live 2026-12-05: `duration` is a response_format field (in
+    // generation_config.video_config it is "Unknown parameter"), "3s" yielded a
+    // 3.03s clip, and "16s" was refused before anything generated.
+    process.env.GEMINI_API_KEY = 'test-key';
+    const cap = capture([VIDEO_STEP]);
+    const c = new GeminiClient({ fetchImpl: cap.fn });
+    await c.generateVideo({ input: 'a red balloon', durationSeconds: 3, delivery: 'inline' });
+    expect(cap.bodies[0].response_format?.duration).toBe('3s');
+  });
+
+  it('omits duration when unset, so the model applies its own 10s default', async () => {
+    process.env.GEMINI_API_KEY = 'test-key';
+    const cap = capture([VIDEO_STEP]);
+    const c = new GeminiClient({ fetchImpl: cap.fn });
+    await c.generateVideo({ input: 'a red balloon', delivery: 'inline' });
+    expect(cap.bodies[0].response_format).not.toHaveProperty('duration');
   });
 
   it('omits resolution entirely when unset, so the model applies its own default', async () => {

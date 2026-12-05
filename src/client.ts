@@ -381,6 +381,13 @@ export interface VideoOpts {
    * 360p and only the keeper at 1080p/4k.
    */
   resolution?: '360p' | '720p' | '1080p' | '4k';
+  /**
+   * Clip length in whole seconds, sent as `response_format.duration: "<n>s"`.
+   * omni 1.2 takes 3-15 (probed live 2026-12-05: "3s" gave a 3.03s clip,
+   * "16s" a pre-generation 400). Unset, the model makes 10s. Output tokens —
+   * the bill — scale with it, like `resolution`.
+   */
+  durationSeconds?: number;
   task?: 'text_to_video' | 'image_to_video' | 'reference_to_video' | 'edit' | 'extend';
   previousInteractionId?: string;
   timeoutMs?: number;
@@ -1103,6 +1110,7 @@ export class GeminiClient {
       if (withDelivery) responseFormat.delivery = delivery;
       if (opts.aspectRatio) responseFormat.aspect_ratio = opts.aspectRatio;
       if (opts.resolution) responseFormat.resolution = opts.resolution;
+      if (opts.durationSeconds !== undefined) responseFormat.duration = `${opts.durationSeconds}s`;
       const body: Record<string, unknown> = { model, input: inputParts, response_format: responseFormat };
       if (opts.task) body.generation_config = { video_config: { task: opts.task } };
       if (opts.previousInteractionId !== undefined) body.previous_interaction_id = opts.previousInteractionId;

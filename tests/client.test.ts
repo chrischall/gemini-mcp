@@ -403,7 +403,7 @@ describe('generateVideo', () => {
     const r = await c.generateVideo({ input: 'a cat surfing', aspectRatio: '9:16', task: 'text_to_video' });
     expect(cap.calls[0].url).toMatch(/\/v1beta\/interactions$/);
     const sent = JSON.parse(cap.calls[0].init.body as string);
-    expect(sent.model).toBe('gemini-omni-1.1-flash'); // GA; the preview shuts down 2026-09-30
+    expect(sent.model).toBe('gemini-omni-1.2-flash'); // 1.1 routes here since 2026-12-03
     expect(sent.response_format.type).toBe('video');
     // uri delivery by default: the inline path caps at ~4MB and a 10s 720p clip
     // is already 2.6MB (verified live 2026-08-22). The bytes are downloaded by

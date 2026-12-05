@@ -250,7 +250,7 @@ shared util, configured non-Bearer.
 | `gemini_image_edit` | `tools/generate.ts` | `POST /v1beta/models/{model}:generateContent` (input images required) | write (binary-out) |
 | `gemini_image_set` | `tools/set.ts` | `POST …:generateContent` ×N (master + scenes; `master`/`chain` ref mode; a failed scene is reported in `failed_scenes`, never thrown — N billed successes must not be lost to one failure) | write (binary-out) |
 | `gemini_interact` | `tools/interact.ts` | `POST /v1beta/interactions` (GA since 2026-07) | write (binary-out) |
-| `gemini_video_generate` | `tools/video.ts` | `POST /v1beta/interactions` (omni GA, `response_format: video` + `resolution`) | write (binary-out, MP4→disk) |
+| `gemini_video_generate` | `tools/video.ts` | `POST /v1beta/interactions` (omni 1.2, `response_format: video` + `resolution` + `duration`) | write (binary-out, MP4→disk) |
 | `gemini_music_generate` | `tools/music.ts` | `POST /v1beta/interactions` (Lyria, `response_format: audio`, single-turn) | write (binary-out, MP3) |
 | `gemini_token_usage` | `tools/usage.ts` | none (session counters) | read |
 | `gemini_get_result` | `tools/jobs.ts` | none, until a killed job needs recovering — then `GET /v1beta/interactions/{id}` + a media download | read (writes recovered media) |
@@ -281,8 +281,9 @@ snake/camel-tolerant). Output goes through `emitMedia()` (in `tools/shared.ts`) 
 `writeMedia()` (MIME→extension); **video is disk-only** (MCP has no video content
 block, so an `inline` request is downgraded + noted), audio supports inline
 (`type:'audio'`). Both need a funded account. The **video** path was verified
-live 2026-08-22 and again on the GA model 2026-09-09 (`gemini-omni-1.1-flash`;
-the preview it replaced shuts down 2026-09-30); the **music** path was verified
+live 2026-08-22, on the GA model 2026-09-09, and on `gemini-omni-1.2-flash`
+(the default since 1.1 began routing to it 2026-12-03) with `duration` on
+2026-12-05; the **music** path was verified
 live 2026-09-09, and what that settled is that its docs-derived request shape
 had never worked — see the two paragraphs below.
 Realtime Lyria (WebSocket) is intentionally out (see `docs/superpowers/specs/…-video-music-tools-design.md`).

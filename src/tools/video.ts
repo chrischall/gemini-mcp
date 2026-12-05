@@ -37,10 +37,10 @@ export function registerVideoTools(server: McpServer, client: GeminiClient): voi
     'gemini_video_generate',
     {
       description:
-        'Generate a short video (~10s) via the Gemini omni model: text→video, image→video / reference→video ' +
+        'Generate a short video (3-15s, default 10s) via the Gemini omni model: text→video, image→video / reference→video ' +
         '(supply reference image[s]), interpolate between two stills (pass first frame then last frame as images), ' +
         'or continue a prior video (task: "edit" or "extend" + previous_interaction_id / continue_last; extensions ' +
-        'add ~3-10s each, to ~40s total). Cost scales with `resolution` — draft at 360p, keep at 1080p/4k. ' +
+        'add ~3-10s each, to ~30s total). Cost scales with `resolution` and `duration_seconds` — draft short at 360p. ' +
         'Output is written to disk as MP4 (video has no inline MCP block). Video runs long — give it a `max_wait_ms` budget ' +
         '(or `async: true` + gemini_get_result on a local install), or raise `timeout_ms`. Needs a funded account. ' +
         hostedUploadNote(client.mediaSink) +
@@ -52,6 +52,7 @@ export function registerVideoTools(server: McpServer, client: GeminiClient): voi
         orientation: orientationSchema,
         task: z.enum(VIDEO_TASKS).optional().describe('text_to_video (default), image_to_video / reference_to_video (need image input), or edit / extend (need previous_interaction_id)'),
         resolution: z.enum(VIDEO_RESOLUTIONS).optional().describe('Output resolution (default 720p). Video is billed per output token, so 360p costs roughly a third of 720p — use it for drafts'),
+        duration_seconds: z.number().int().min(3).max(15).optional().describe('Clip length in seconds, 3-15 (default 10). Billed per second of output'),
         images: z.array(z.string().min(1)).optional().describe('Reference image path(s) for image_to_video / reference_to_video. Local paths must be inside GEMINI_REFERENCE_DIR (else GEMINI_UPLOAD_DIR) when set.'),
         images_url: imagesUrlSchema('Reference stills'),
         images_file_uris: imagesFileUrisSchema('Reference stills'),
@@ -103,7 +104,7 @@ export function registerVideoTools(server: McpServer, client: GeminiClient): voi
       const fingerprint = fingerprintRequest('gemini_video_generate', {
         // `resolution` is IN the fingerprint (a 4k render is not the 360p one)
         // where `delivery` is not (same bytes, different transport).
-        model, prompt: args.prompt, aspect_ratio: aspectRatio, resolution: args.resolution, task: args.task,
+        model, prompt: args.prompt, aspect_ratio: aspectRatio, resolution: args.resolution, duration_seconds: args.duration_seconds, task: args.task,
         images: args.images, images_base64: args.images_base64, from_clipboard: args.from_clipboard,
         images_url: args.images_url, images_file_uris: args.images_file_uris, images_r2_keys: args.images_r2_keys,
         previous_interaction_id: previousInteractionId,
@@ -117,6 +118,7 @@ export function registerVideoTools(server: McpServer, client: GeminiClient): voi
             model: args.model,
             aspectRatio,
             resolution: args.resolution,
+            durationSeconds: args.duration_seconds,
             task: args.task,
             previousInteractionId,
             timeoutMs: args.timeout_ms,
@@ -135,6 +137,7 @@ export function registerVideoTools(server: McpServer, client: GeminiClient): voi
         // Echoed for the same reason the resolved ratio is: it changed what
         // the caller was billed, so it has to be visible in the result.
         if (args.resolution) meta.resolution = args.resolution;
+        if (args.duration_seconds !== undefined) meta.duration_seconds = args.duration_seconds;
         if (previousInteractionId) meta.previous_interaction_id = previousInteractionId;
         if (r.usage) meta.usage = r.usage;
         attachCost(meta, model, r.usage);

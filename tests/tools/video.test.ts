@@ -50,6 +50,45 @@ describe('gemini_video_generate', () => {
     await h.close();
   });
 
+  it('passes duration_seconds through and echoes it back, since length moves the bill', async () => {
+    const spy = vi.spyOn(client, 'generateVideo').mockResolvedValue({ id: 'v', videos: [{ base64: MP4, mimeType: 'video/mp4' }] });
+    const h = await createTestHarness((srv) => registerVideoTools(srv, client));
+    const res = await h.callTool('gemini_video_generate', { prompt: 'x', duration_seconds: 15, output_dir: dir });
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ durationSeconds: 15 }));
+    expect(parseToolResult<{ duration_seconds?: number }>(res).duration_seconds).toBe(15);
+    await h.close();
+  });
+
+  it('refuses a duration omni cannot produce before anything is billed', async () => {
+    // omni 1.2 takes 3-15s; "16s" is a 400 upstream. Integer seconds only —
+    // the schema says so rather than letting "3.5" round somewhere unseen.
+    const spy = vi.spyOn(client, 'generateVideo');
+    const h = await createTestHarness((srv) => registerVideoTools(srv, client));
+    for (const d of [2, 16, 3.5]) {
+      const res = await h.callTool('gemini_video_generate', { prompt: 'x', duration_seconds: d, output_dir: dir });
+      expect(res.isError).toBe(true);
+    }
+    expect(spy).not.toHaveBeenCalled();
+    await h.close();
+  });
+
+  it('does not let two in-flight calls share a job across durations', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const spy = vi.spyOn(client, 'generateVideo').mockImplementation(async () => {
+      await gate;
+      return { id: 'v', videos: [{ base64: MP4, mimeType: 'video/mp4' }] };
+    });
+    const h = await createTestHarness((srv) => registerVideoTools(srv, client));
+    const a = h.callTool('gemini_video_generate', { prompt: 'same', duration_seconds: 5, output_dir: dir });
+    const b = h.callTool('gemini_video_generate', { prompt: 'same', duration_seconds: 15, output_dir: dir });
+    await new Promise((r) => setTimeout(r, 20));
+    release();
+    await Promise.all([a, b]);
+    expect(spy).toHaveBeenCalledTimes(2);
+    await h.close();
+  });
+
   it('leaves resolution unset by default rather than pinning the model default', async () => {
     const spy = vi.spyOn(client, 'generateVideo').mockResolvedValue({ id: 'v', videos: [{ base64: MP4, mimeType: 'video/mp4' }] });
     const h = await createTestHarness((srv) => registerVideoTools(srv, client));

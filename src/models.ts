@@ -12,11 +12,12 @@ export const DEFAULT_IMAGE_MODEL = 'gemini-nano-banana-2.1';
 /**
  * Default video model (omni, Interactions API) — overridable per-call.
  *
- * GA since 2026-08-27. Its predecessor `gemini-omni-flash-preview` shuts down
- * 2026-09-30, so this is a migration and not a preference; the GA model bills
- * at the same rate and adds `resolution` and the `extend` task.
+ * omni 1.2, GA 2026-11-05: clips up to 15s (1.1 stopped at 10s) and video
+ * output at $12/1M instead of $17.50. Not a preference but a migration: since
+ * 2026-12-03 Google serves every `gemini-omni-1.1-flash` request with 1.2 and
+ * bills it at 1.2 rates, so naming 1.1 only mislabels the result.
  */
-export const DEFAULT_VIDEO_MODEL = 'gemini-omni-1.1-flash';
+export const DEFAULT_VIDEO_MODEL = 'gemini-omni-1.2-flash';
 /**
  * Default music model (Lyria clips, Interactions API) — 30s, MP3, the cheapest
  * of the three at $0.04 a song. `lyria-3.5` (minutes-long, vocals) and
