@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.6.1](https://github.com/chrischall/gemini-mcp/compare/v2.6.0...v2.6.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* adopt mcp-utils 3.13 shared kit (brief view, mint hints, bridge port) ([#336](https://github.com/chrischall/gemini-mcp/issues/336)) ([ec5d0bb](https://github.com/chrischall/gemini-mcp/commit/ec5d0bb890b0c4147abc953c63bfdf72ec7479a2))
+* **deps:** bump mcp-utils to 3.13.1 and address 3.13 kit review follow-ups ([#339](https://github.com/chrischall/gemini-mcp/issues/339)) ([d3ba7ba](https://github.com/chrischall/gemini-mcp/commit/d3ba7bae201627a5b8c96c7b654e936a38c5de5e))
+
 ## [2.6.0](https://github.com/chrischall/gemini-mcp/compare/v2.5.1...v2.6.0) (2026-12-05)
 
 
