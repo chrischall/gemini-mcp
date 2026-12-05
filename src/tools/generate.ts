@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/server';
-import { readEnvVar } from '@chrischall/mcp-utils';
+import { readEnvVar, messageOf } from '@chrischall/mcp-utils';
 import { resolveModel } from '../models.js';
 import type { GeminiClient, GroundingResult } from '../client.js';
 import { slugify, baseName } from '../images.js';
@@ -133,7 +133,7 @@ export function registerGenerateTools(server: McpServer, client: GeminiClient): 
               named.push({ image: img, base: count === 1 ? slug : `${slug}-${String(i + 1).padStart(2, '0')}` });
             } catch (err) {
               firstError ??= err;
-              failed.push({ image: i + 1, error: err instanceof Error ? err.message : String(err) });
+              failed.push({ image: i + 1, error: messageOf(err) });
             }
           }
         });

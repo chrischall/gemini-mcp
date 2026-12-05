@@ -1,6 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { createTestHarness, parseToolResult } from '@chrischall/mcp-utils/test';
-import { callConfirmed, phaseOne } from '../confirm-helpers.js';
+import { createTestHarness, parseToolResult, callConfirmed, confirmPreview } from '@chrischall/mcp-utils/test';
 import { registerLibraryTools } from '../../src/tools/library.js';
 import { createR2Library, type LibraryBucket } from '../../src/library.js';
 import { SessionState } from '../../src/session.js';
@@ -151,7 +150,7 @@ describe('list / delete characters', () => {
     expect(listed.characters.map((c) => c.name)).toEqual(['finn', 'mel']);
 
     // Phase 1 ⇒ preview only, nothing deleted.
-    const first = await phaseOne(h, 'gemini_delete_character', { name: 'mel' });
+    const first = await confirmPreview(h, 'gemini_delete_character', { name: 'mel' });
     expect(first.preview).toMatchObject({ method: 'DELETE', path: 'characters/mel' });
     expect(parseToolResult<{ count: number }>(await h.callTool('gemini_list_characters', {})).count).toBe(2);
 
@@ -185,7 +184,7 @@ describe('styles', () => {
     expect(listed.styles.map((s) => s.name)).toEqual(['bold-cartoon-sports', 'painterly']);
 
     // Phase 1 previews and deletes nothing; phase 2 with its token deletes.
-    const first = await phaseOne(h, 'gemini_delete_style', { name: 'painterly' });
+    const first = await confirmPreview(h, 'gemini_delete_style', { name: 'painterly' });
     expect(first.preview).toMatchObject({ method: 'DELETE', path: 'styles/painterly' });
     expect(parseToolResult<{ count: number }>(await h.callTool('gemini_list_styles', {})).count).toBe(2);
     await h.callTool('gemini_delete_style', { name: 'painterly', confirmToken: first.confirmToken });

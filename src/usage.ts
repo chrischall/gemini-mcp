@@ -15,6 +15,8 @@
  * be able to tell them apart.
  */
 
+import { asNumber } from '@chrischall/mcp-utils';
+
 /** Normalized token usage for one upstream call. */
 export interface TokenUsage {
   input_tokens: number;
@@ -32,8 +34,6 @@ export interface TokenUsage {
   thought_tokens?: number;
 }
 
-const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
-
 /**
  * Pull one modality's entry out of either API's by-modality list.
  *
@@ -50,7 +50,7 @@ function modalityTokens(list: unknown, modality: string): number | undefined {
     const e = entry as { modality?: unknown; tokenCount?: unknown; tokens?: unknown };
     // generateContent shouts ("IMAGE"); the Interactions API does not ("image").
     if (typeof e.modality === 'string' && e.modality.toLowerCase() === modality) {
-      return num(e.tokenCount) ?? num(e.tokens);
+      return asNumber(e.tokenCount) ?? asNumber(e.tokens);
     }
   }
   return undefined;
@@ -67,9 +67,9 @@ export function readUsage(body: unknown): TokenUsage | undefined {
 
   const meta = b.usageMetadata;
   if (meta) {
-    const input = num(meta.promptTokenCount);
-    const output = num(meta.candidatesTokenCount);
-    const total = num(meta.totalTokenCount);
+    const input = asNumber(meta.promptTokenCount);
+    const output = asNumber(meta.candidatesTokenCount);
+    const total = asNumber(meta.totalTokenCount);
     if (input !== undefined || output !== undefined || total !== undefined) {
       return compact({
         input_tokens: input ?? 0,
@@ -78,16 +78,16 @@ export function readUsage(body: unknown): TokenUsage | undefined {
         image_tokens: modalityTokens(meta.candidatesTokensDetails, 'image'),
         video_tokens: modalityTokens(meta.candidatesTokensDetails, 'video'),
         audio_tokens: modalityTokens(meta.candidatesTokensDetails, 'audio'),
-        cached_tokens: num(meta.cachedContentTokenCount),
+        cached_tokens: asNumber(meta.cachedContentTokenCount),
       });
     }
   }
 
   const usage = b.usage;
   if (usage) {
-    const input = num(usage.total_input_tokens);
-    const output = num(usage.total_output_tokens);
-    const total = num(usage.total_tokens);
+    const input = asNumber(usage.total_input_tokens);
+    const output = asNumber(usage.total_output_tokens);
+    const total = asNumber(usage.total_tokens);
     if (input !== undefined || output !== undefined || total !== undefined) {
       return compact({
         input_tokens: input ?? 0,
@@ -96,8 +96,8 @@ export function readUsage(body: unknown): TokenUsage | undefined {
         image_tokens: modalityTokens(usage.output_tokens_by_modality, 'image'),
         video_tokens: modalityTokens(usage.output_tokens_by_modality, 'video'),
         audio_tokens: modalityTokens(usage.output_tokens_by_modality, 'audio'),
-        cached_tokens: num(usage.total_cached_tokens),
-        thought_tokens: num(usage.total_thought_tokens),
+        cached_tokens: asNumber(usage.total_cached_tokens),
+        thought_tokens: asNumber(usage.total_thought_tokens),
       });
     }
   }

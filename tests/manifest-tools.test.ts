@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createTestHarness } from '@chrischall/mcp-utils/test';
+import { createTestHarness, checkManifestRoster } from '@chrischall/mcp-utils/test';
 import { TOOL_REGISTRARS } from '../src/registrars.js';
 import { GeminiClient } from '../src/client.js';
 
@@ -27,7 +27,7 @@ import { GeminiClient } from '../src/client.js';
 describe('manifest.json tools', () => {
   const manifestPath = join(dirname(fileURLToPath(import.meta.url)), '..', 'manifest.json');
 
-  it('lists exactly the tools a stdio install registers', async () => {
+  it('lists exactly the tools a stdio install registers, each with a description', async () => {
     const client = new GeminiClient({ apiKey: 'k' });
     const h = await createTestHarness((server) => {
       for (const register of TOOL_REGISTRARS) register(server, client);
@@ -35,15 +35,9 @@ describe('manifest.json tools', () => {
     const { tools } = await h.client.listTools();
     await h.close();
 
-    const registered = tools.map((t) => t.name).sort();
-    const declared = (JSON.parse(readFileSync(manifestPath, 'utf8')).tools as Array<{ name: string }>)
-      .map((t) => t.name)
-      .sort();
-
-    // Named diffs rather than a bare length mismatch: the failure should say
-    // WHICH tool to add or drop, since that is the whole job when it fires.
-    expect(registered.filter((n) => !declared.includes(n))).toEqual([]);
-    expect(declared.filter((n) => !registered.includes(n))).toEqual([]);
+    // Named diffs (which tool to add or drop), duplicate entries and blank
+    // descriptions — the bundle shows them — from the mcp-utils test kit.
+    expect(checkManifestRoster({ root: dirname(manifestPath), registered: tools })).toEqual([]);
   });
 
   it('agrees with the headline count in CLAUDE.md', async () => {
@@ -65,10 +59,5 @@ describe('manifest.json tools', () => {
     const claimed = /Exposes (\w+) tools/.exec(readFileSync(join(root, 'README.md'), 'utf8'));
     expect(claimed, 'README.md should state the tool count').not.toBeNull();
     expect(claimed![1]).toBe(words[declared]);
-  });
-
-  it('gives every declared tool a description, since the bundle shows them', () => {
-    const tools = JSON.parse(readFileSync(manifestPath, 'utf8')).tools as Array<{ name: string; description?: string }>;
-    expect(tools.filter((t) => !t.description?.trim()).map((t) => t.name)).toEqual([]);
   });
 });

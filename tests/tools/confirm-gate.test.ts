@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createTestHarness, parseToolResult } from '@chrischall/mcp-utils/test';
+import { createTestHarness, parseToolResult, confirmPreview } from '@chrischall/mcp-utils/test';
 import { registerGenerateTools } from '../../src/tools/generate.js';
 import { registerSetTools } from '../../src/tools/set.js';
 import { registerInteractTools } from '../../src/tools/interact.js';
@@ -12,7 +12,6 @@ import { registerFileTools } from '../../src/tools/files.js';
 import { client, type GeminiClient } from '../../src/client.js';
 import { SessionState } from '../../src/session.js';
 import { createDiskSink } from '../../src/storage/media.js';
-import { phaseOne } from '../confirm-helpers.js';
 
 vi.mock('../../src/clipboard.js', () => ({
   readClipboardImage: vi.fn().mockResolvedValue({ base64: 'Y2xpcGJvYXJk', mimeType: 'image/jpeg' }),
@@ -59,7 +58,7 @@ describe('confirm-gate: local file inputs need a confirmed token', () => {
     const inPath = writePng('secret.png');
     const h = await createTestHarness((srv) => registerGenerateTools(srv, client));
     const args = { prompt: 'make it blue', images: [inPath], output_dir: dir };
-    const first = await phaseOne(h, 'gemini_image_edit', args);
+    const first = await confirmPreview(h, 'gemini_image_edit', args);
     expect(spy).not.toHaveBeenCalled();
     const p = first.preview as Preview;
     expect(p.method).toBe('POST');
@@ -77,7 +76,7 @@ describe('confirm-gate: local file inputs need a confirmed token', () => {
     const inPath = writePng('ref.png');
     const h = await createTestHarness((srv) => registerGenerateTools(srv, client));
     const args = { prompt: 'style', images: [inPath], output_dir: dir };
-    const first = await phaseOne(h, 'gemini_image_generate', args);
+    const first = await confirmPreview(h, 'gemini_image_generate', args);
     expect(spy).not.toHaveBeenCalled();
     expect((first.preview as Preview).willSend.inputs).toEqual([{ path: inPath, mimeType: 'image/png', size: PNG_BYTES }]);
 
@@ -92,7 +91,7 @@ describe('confirm-gate: local file inputs need a confirmed token', () => {
     const videoPath = join(dir, 'clip.mp4');
     writeFileSync(videoPath, Buffer.from('videobytes'));
     const h = await createTestHarness((srv) => registerGenerateTools(srv, client));
-    const first = await phaseOne(h, 'gemini_image_generate', { prompt: 'flag', video_path: videoPath, output_dir: dir });
+    const first = await confirmPreview(h, 'gemini_image_generate', { prompt: 'flag', video_path: videoPath, output_dir: dir });
     expect(up).not.toHaveBeenCalled();
     expect(gen).not.toHaveBeenCalled();
     expect((first.preview as Preview).willSend.inputs).toEqual([{ path: videoPath, mimeType: 'video/mp4', size: 'videobytes'.length }]);
@@ -104,7 +103,7 @@ describe('confirm-gate: local file inputs need a confirmed token', () => {
     const inPath = writePng('master.png');
     const h = await createTestHarness((srv) => registerSetTools(srv, client));
     const args = { master_prompt: 'fox', count: 1, master_images: [inPath], output_dir: dir };
-    const first = await phaseOne(h, 'gemini_image_set', args);
+    const first = await confirmPreview(h, 'gemini_image_set', args);
     expect(spy).not.toHaveBeenCalled();
     expect((first.preview as Preview).willSend.inputs).toEqual([{ path: inPath, mimeType: 'image/png', size: PNG_BYTES }]);
 
@@ -120,7 +119,7 @@ describe('confirm-gate: local file inputs need a confirmed token', () => {
     const inPath = writePng('input.png');
     const h = await createTestHarness((srv) => registerInteractTools(srv, client));
     const args = { input: 'edit this', images: [inPath], output_dir: dir };
-    const first = await phaseOne(h, 'gemini_interact', args);
+    const first = await confirmPreview(h, 'gemini_interact', args);
     expect(spy).not.toHaveBeenCalled();
     expect((first.preview as Preview).path).toBe('/v1beta/interactions');
     expect((first.preview as Preview).willSend.inputs).toEqual([{ path: inPath, mimeType: 'image/png', size: PNG_BYTES }]);
@@ -136,7 +135,7 @@ describe('confirm-gate: local file inputs need a confirmed token', () => {
     const videoPath = join(dir, 'clip.mp4');
     writeFileSync(videoPath, Buffer.from('videobytes'));
     const h = await createTestHarness((srv) => registerInteractTools(srv, client));
-    const first = await phaseOne(h, 'gemini_interact', { input: 'describe this', video_path: videoPath, output_dir: dir });
+    const first = await confirmPreview(h, 'gemini_interact', { input: 'describe this', video_path: videoPath, output_dir: dir });
     expect(up).not.toHaveBeenCalled();
     expect(inter).not.toHaveBeenCalled();
     expect((first.preview as Preview).willSend.inputs).toEqual([{ path: videoPath, mimeType: 'video/mp4', size: 'videobytes'.length }]);
@@ -148,7 +147,7 @@ describe('confirm-gate: local file inputs need a confirmed token', () => {
     const inPath = writePng('first-frame.png');
     const h = await createTestHarness((srv) => registerVideoTools(srv, client));
     const args = { prompt: 'animate', images: [inPath], output_dir: dir };
-    const first = await phaseOne(h, 'gemini_video_generate', args);
+    const first = await confirmPreview(h, 'gemini_video_generate', args);
     expect(spy).not.toHaveBeenCalled();
     expect((first.preview as Preview).willSend.inputs).toEqual([{ path: inPath, mimeType: 'image/png', size: PNG_BYTES }]);
 
@@ -162,7 +161,7 @@ describe('confirm-gate: local file inputs need a confirmed token', () => {
     const inPath = writePng('cover.png');
     const h = await createTestHarness((srv) => registerMusicTools(srv, client));
     const args = { prompt: 'lofi', images: [inPath], output_dir: dir };
-    const first = await phaseOne(h, 'gemini_music_generate', args);
+    const first = await confirmPreview(h, 'gemini_music_generate', args);
     expect(spy).not.toHaveBeenCalled();
     expect((first.preview as Preview).willSend.inputs).toEqual([{ path: inPath, mimeType: 'image/png', size: PNG_BYTES }]);
 
@@ -243,7 +242,7 @@ describe('confirm-gate: local file inputs need a confirmed token', () => {
     const spy = vi.spyOn(client, 'generate').mockResolvedValue({ images: [{ base64: PNG, mimeType: 'image/png' }] });
     const inPath = writePng('ref.png');
     const h = await createTestHarness((srv) => registerGenerateTools(srv, client));
-    const first = await phaseOne(h, 'gemini_image_edit', { prompt: 'make it blue', images: [inPath], output_dir: dir });
+    const first = await confirmPreview(h, 'gemini_image_edit', { prompt: 'make it blue', images: [inPath], output_dir: dir });
     const res = await h.callTool('gemini_image_edit', { prompt: 'make it red', images: [inPath], output_dir: dir, confirmToken: first.confirmToken });
     expect(res.isError).toBe(true);
     expect(parseToolResult<{ error: string }>(res).error).toBe('DRAFT_CHANGED');
@@ -260,7 +259,7 @@ describe('confirm-token behaviour (on gemini_delete_file)', () => {
   it('refuses a replayed token with TOKEN_REUSED and deletes only once', async () => {
     const deleteFile = vi.fn().mockResolvedValue(undefined);
     const h = await createTestHarness((s) => registerFileTools(s, fileClient(deleteFile)));
-    const first = await phaseOne(h, 'gemini_delete_file', { file_uri: 'files/a1' });
+    const first = await confirmPreview(h, 'gemini_delete_file', { file_uri: 'files/a1' });
     await h.callTool('gemini_delete_file', { file_uri: 'files/a1', confirmToken: first.confirmToken });
     const replay = await h.callTool('gemini_delete_file', { file_uri: 'files/a1', confirmToken: first.confirmToken });
     await h.close();
@@ -273,7 +272,7 @@ describe('confirm-token behaviour (on gemini_delete_file)', () => {
   it('refuses a token issued for a different file_uri (the bound target) and deletes nothing', async () => {
     const deleteFile = vi.fn().mockResolvedValue(undefined);
     const h = await createTestHarness((s) => registerFileTools(s, fileClient(deleteFile)));
-    const first = await phaseOne(h, 'gemini_delete_file', { file_uri: 'files/a1' });
+    const first = await confirmPreview(h, 'gemini_delete_file', { file_uri: 'files/a1' });
     const res = await h.callTool('gemini_delete_file', { file_uri: 'files/b2', confirmToken: first.confirmToken });
     await h.close();
 

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/server';
-import { McpToolError, readEnvVar } from '@chrischall/mcp-utils';
+import { McpToolError, readEnvVar, messageOf } from '@chrischall/mcp-utils';
 import { resolveModel } from '../models.js';
 import type { GeminiClient, GeneratedImage } from '../client.js';
 import { slugify, baseName } from '../images.js';
@@ -143,7 +143,7 @@ export function registerSetTools(server: McpServer, client: GeminiClient): void 
             failed.push({
               scene: i + 1,
               prompt: scenePrompts[i],
-              error: err instanceof Error ? err.message : String(err),
+              error: messageOf(err),
             });
           };
 

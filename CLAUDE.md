@@ -630,8 +630,9 @@ nobody asked to wait for.
 - **`npm test` is the whole CI gate.** `.github/workflows/ci.yml` delegates to the
   shared reusable workflow with `test-command: npm test`, so anything not
   reachable from that script does not run in CI *at all*. It therefore chains:
-  node typecheck (`tsconfig.test.json`, which covers `tests/` — `tsconfig.json`
-  scopes `include` to `src` for the build, so tests are otherwise unchecked) →
+  node typecheck (`tsconfig.test.json`, the mcp-utils test preset, which covers
+  `tests/` — the build preset in `tsconfig.json` scopes `include` to `src`, so
+  tests are otherwise unchecked) →
   `vitest run` (node pool). There is no workers-pool stage any more: the
   Cloudflare Worker connector was retired when this MCP moved to mcp-host, and
   `src/worker.ts` / `src/gemini-auth.ts` no longer exist. **Add new gates here,
@@ -681,8 +682,8 @@ nobody asked to wait for.
   `MCP_CONFIRM_ELICITATION` (`on` | `off` — `off` skips the prompt for clients
   that declare elicitation but never show it, e.g. opencode 2.0.x),
   `MCP_CONFIRM_TTL_SECONDS`, `MCP_CONFIRM_SECRET` — see README. There is no
-  `confirm: true` parameter any more; tests drive both phases with
-  `tests/confirm-helpers.ts`.
+  `confirm: true` parameter any more; tests drive both phases with the
+  mcp-utils test kit's `confirmPreview` / `callConfirmed`.
 - **Binary-output-to-disk is NOT confirm-gated.** Writing a generated image is a
   *local* file write, not a remote mutation, so there's no confirmation token /
   `readOnlyHint`-style gate. (Generation tools set `readOnlyHint: false` only
@@ -826,49 +827,15 @@ nobody asked to wait for.
 - **`imagen-*` excluded.** `filterImageModels` keeps Gemini image models but drops
   `imagen-*` — those use a different `:predict` API this server doesn't implement.
 
-## Versioning
+## Versioning, releases and publishing
 
-`VERSION` lives in `src/version.ts` (`// x-release-please-version`). release-please
-owns the bump and keeps these in sync via `extra-files` in
-`release-please-config.json`:
-
-1. `package.json` → `"version"` (release-type `node`)
-2. `package-lock.json` → kept in sync by release-please's node handler
-3. `src/version.ts` → `VERSION` const
-4. `manifest.json` → `"version"`
-5. `server.json` → `"version"` and `packages[*].version`
-6. `.claude-plugin/plugin.json` → `"version"`
-7. `.claude-plugin/marketplace.json` → `metadata.version` + `plugins[*].version`
-
-`.release-please-manifest.json` tracks the last released version. `tests/version-sync.test.ts`
-fails CI if any of the files above drift apart.
-
-### Release flow
-
-Commits land on `main` via PR. release-please (`.github/workflows/release-please.yml`,
-authed with `RELEASE_PAT` so the release PR triggers downstream CI) opens/updates a
-release PR as Conventional-Commit messages (`feat:`, `fix:`, …) accumulate. Merging
-that PR creates the `v<VERSION>` tag + GitHub Release; the `publish` job then builds,
-packs a `.skill` zip + `.mcpb` bundle, `npm publish --provenance` (idempotent — skips
-if the version is already on npm), and publishes to the MCP Registry via
-`mcp-publisher` (OIDC).
-
-### Important
-
-Do NOT manually bump versions or create tags unless the user explicitly asks.
-release-please owns versioning.
-
-## Publishing constraints
-
-The MCP Registry's [server.schema.json](https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json)
-caps `server.json`'s `description` at **100 characters**. Over that fails
-`mcp-publisher publish` with HTTP 422. The other description fields
-(`manifest.json`, `.claude-plugin/*`) have no published length cap. Sanity-check
-before changing it:
-
-```bash
-jq -r '.description | length' server.json
-```
+`VERSION` lives in `src/version.ts` (`// x-release-please-version`). Versioning
+(release-please owns it; never hand-bump or tag), the version-carrying files,
+the release/publish flow and the registry's 100-char `server.json` description
+cap are fleet conventions: see `docs/fleet-conventions.md` in
+[`chrischall/workflows`](https://github.com/chrischall/workflows).
+`tests/version-sync.test.ts` and `tests/packaging.test.ts` (`checkReleaseFiles`,
+`checkPackaging`) guard them here.
 
 <!-- pr-workflow:v3 -->
 ## Pull requests & release notes
@@ -903,7 +870,6 @@ write-verification, transport archetypes, testing traps) live in
 - **Don't "upgrade" `BASE_URL` to `/v1`** — it lacks the Pro image model.
 - **Don't register tools that can't be tested against a mocked `fetchImpl`** (and a
   mocked clipboard `Runner`). All network/shell access must be injectable.
-- **Don't bump versions speculatively.** release-please owns that.
 - **Don't add module-scope mutable state to `src/`.** One hosted child serves
   every session of this registration at once, so a module-level `Map`/`let` is
   shared by all of them. Put it in `SessionState` instead. (The `import.meta.url`

@@ -1,5 +1,5 @@
 import { randomUUID, createHash } from 'node:crypto';
-import { McpToolError, minifiedResult } from '@chrischall/mcp-utils';
+import { McpToolError, minifiedResult, messageOf } from '@chrischall/mcp-utils';
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { downloadFilename } from './media-name.js';
 import { HEARTBEAT_MS, type JobRecord, type JobStore } from './job-store.js';
@@ -573,7 +573,7 @@ export class JobRegistry {
       (res) => { entry.status = 'done'; entry.result = res; entry.settledAt = this.now(); },
       (err: unknown) => {
         entry.status = 'failed';
-        entry.error = { message: err instanceof Error ? err.message : String(err), hint: (err as { hint?: string })?.hint };
+        entry.error = { message: messageOf(err), hint: (err as { hint?: string })?.hint };
         entry.settledAt = this.now();
       },
     ).finally(() => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createTestHarness } from '@chrischall/mcp-utils/test';
+import { createTestHarness, annotationProblems } from '@chrischall/mcp-utils/test';
 import { TOOL_REGISTRARS } from '../src/registrars.js';
 import { GeminiClient } from '../src/client.js';
 import { createR2Sink } from '../src/storage/media.js';
@@ -26,13 +26,6 @@ describe('tool annotations', () => {
     await h.close();
     return tools;
   }
-
-  it('declares openWorldHint on every tool', async () => {
-    const missing = (await registeredTools())
-      .filter((t) => typeof t.annotations?.openWorldHint !== 'boolean')
-      .map((t) => t.name);
-    expect(missing).toEqual([]);
-  });
 
   it('marks gemini_list_models as a read-only call to Google', async () => {
     const tool = (await registeredTools()).find((t) => t.name === 'gemini_list_models');
@@ -116,19 +109,14 @@ describe('tool annotations', () => {
     ['hosted', hostedTools],
   ] as const) {
     describe(`${label} roster`, () => {
-      it('gives every write an explicit boolean destructiveHint', async () => {
-        const silent = (await load())
-          .filter((t) => t.annotations?.readOnlyHint !== true)
-          .filter((t) => typeof t.annotations?.destructiveHint !== 'boolean')
-          .map((t) => t.name);
-        expect(silent).toEqual([]);
-      });
-
-      it('never lets a read claim to be destructive', async () => {
-        const reads = (await load())
-          .filter((t) => t.annotations?.readOnlyHint === true && t.annotations?.destructiveHint === true)
-          .map((t) => t.name);
-        expect(reads).toEqual([]);
+      // The fleet contract from the mcp-utils test kit: every tool states
+      // readOnlyHint and openWorldHint as booleans (an omitted openWorldHint is
+      // not `false` — the spec defaults it to `true` and clients differ on
+      // applying that, fleet-audit#848), every write states a boolean
+      // destructiveHint (it defaults to TRUE, so omitting it and considering it
+      // publish identically), and no read claims to destroy.
+      it('meets the fleet annotation contract', async () => {
+        expect(annotationProblems(await load())).toEqual([]);
       });
 
       it('pins each write to its inverse-test verdict', async () => {

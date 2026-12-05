@@ -2,10 +2,9 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, basename } from 'node:path';
-import { createTestHarness, parseToolResult } from '@chrischall/mcp-utils/test';
+import { createTestHarness, parseToolResult, confirmPreview, callConfirmed } from '@chrischall/mcp-utils/test';
 import { registerVoiceTools } from '../../src/tools/voices.js';
 import { client } from '../../src/client.js';
-import { phaseOne, callConfirmed } from '../confirm-helpers.js';
 
 const WAV_B64 = 'UklGRiQAAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YQAAAAA=';
 
@@ -25,7 +24,7 @@ describe('gemini_create_voice', () => {
   it('previews first and creates nothing until confirmed', async () => {
     const spy = vi.spyOn(client, 'createVoice').mockResolvedValue(designed);
     const h = await harness();
-    const first = await phaseOne(h, 'gemini_create_voice', { kind: 'design', description: 'A brisk presenter.', output_dir: dir });
+    const first = await confirmPreview(h, 'gemini_create_voice', { kind: 'design', description: 'A brisk presenter.', output_dir: dir });
     expect(first.preview).toMatchObject({ method: 'POST', path: '/v1beta/voices' });
     expect(spy).not.toHaveBeenCalled();
     await h.close();
@@ -66,7 +65,7 @@ describe('gemini_create_voice', () => {
     const spy = vi.spyOn(client, 'createVoice').mockResolvedValue({ voiceId: 'voice_c', type: 'replicated', displayName: 'Me', expireTime: 'e' });
     const h = await harness();
     const args = { kind: 'clone', display_name: 'Me', source_audio: { path: src }, consent_audio: { path: consent }, output_dir: dir };
-    const first = await phaseOne(h, 'gemini_create_voice', args);
+    const first = await confirmPreview(h, 'gemini_create_voice', args);
     expect(JSON.stringify(first.preview)).toContain('me.wav');
     expect(JSON.stringify(first.preview)).toContain('consent.wav');
     const res = await h.callTool('gemini_create_voice', { ...args, confirmToken: first.confirmToken });
@@ -127,7 +126,7 @@ describe('gemini_delete_voice', () => {
   it('previews first, then deletes exactly once', async () => {
     const spy = vi.spyOn(client, 'deleteVoice').mockResolvedValue(undefined);
     const h = await harness();
-    const first = await phaseOne(h, 'gemini_delete_voice', { voice_id: 'voice_abc' });
+    const first = await confirmPreview(h, 'gemini_delete_voice', { voice_id: 'voice_abc' });
     expect(first.preview).toMatchObject({ method: 'DELETE', path: '/v1beta/voices/voice_abc' });
     expect(spy).not.toHaveBeenCalled();
     const res = await h.callTool('gemini_delete_voice', { voice_id: 'voice_abc', confirmToken: first.confirmToken });
