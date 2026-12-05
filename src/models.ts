@@ -25,6 +25,16 @@ export const DEFAULT_VIDEO_MODEL = 'gemini-omni-1.2-flash';
  * default. All need a funded account.
  */
 export const DEFAULT_MUSIC_MODEL = 'lyria-3-clip-preview';
+/**
+ * Text-to-speech models (Interactions API). Only the two GA 3.8 models: the
+ * 3.1 preview and both 2.5 TTS models are scheduled to shut down 2026-12-18.
+ * Flash-Lite is the default at $6/1M audio tokens (~$0.009 a minute); Flash
+ * ($9/1M) covers more languages (130+ vs 100+). Both price-double 2027-01-01.
+ */
+export const SPEECH_MODELS = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'] as const;
+export const DEFAULT_SPEECH_MODEL = 'gemini-3.8-flash-lite-tts';
+/** The voice the speech docs lead with. Matching is case-insensitive upstream. */
+export const DEFAULT_SPEECH_VOICE = 'Kore';
 
 /** A trimmed image-model entry surfaced by `gemini_list_models`. */
 export interface GeminiModel {

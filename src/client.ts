@@ -1,6 +1,6 @@
 import { basename } from 'node:path';
 import { readEnvVar, McpToolError, ApiError, createApiClient, formatApiError, fileBlob, type ApiClient } from '@chrischall/mcp-utils';
-import { resolveModel, filterImageModels, DEFAULT_VIDEO_MODEL, DEFAULT_MUSIC_MODEL, type GeminiModel, type RawModel } from './models.js';
+import { resolveModel, filterImageModels, DEFAULT_VIDEO_MODEL, DEFAULT_MUSIC_MODEL, DEFAULT_SPEECH_MODEL, DEFAULT_SPEECH_VOICE, type GeminiModel, type RawModel } from './models.js';
 import { readUsage, type TokenUsage } from './usage.js';
 import { createDiskSink, createR2Sink, tenantIdFor, type MediaSink } from './storage/media.js';
 import { createR2Library, type CharacterLibrary } from './library.js';
@@ -29,16 +29,21 @@ const INTERACTIONS_SERVICE = 'Gemini Interactions';
 // overridable: per-call `timeout_ms` beats $GEMINI_TIMEOUT_MS beats these.
 const REQUEST_TIMEOUT_MS = 60_000;
 const REQUEST_TIMEOUT_4K_MS = 120_000;
+// Speech runs ~8x realtime (194s of audio took 23.7s, measured 2026-12-05),
+// and one call can produce up to 16,384 audio tokens — ~655s, so ~80s of
+// work — which is past the 60s default. Short clips return in ~3s regardless.
+export const SPEECH_TIMEOUT_MS = 180_000;
 
 /**
  * Effective upstream timeout for one request:
  * per-call `timeout_ms` → `$GEMINI_TIMEOUT_MS` → 120s for 4K output → 60s.
  * Resolved at request time so an env change doesn't require a new process.
  */
-export function resolveTimeoutMs(perCallMs?: number, imageSize?: string): number {
+export function resolveTimeoutMs(perCallMs?: number, imageSize?: string, defaultMs?: number): number {
   if (perCallMs !== undefined && perCallMs > 0) return perCallMs;
   const env = Number(readEnvVar('GEMINI_TIMEOUT_MS'));
   if (Number.isFinite(env) && env > 0) return env;
+  if (defaultMs !== undefined) return defaultMs;
   return imageSize === '4K' ? REQUEST_TIMEOUT_4K_MS : REQUEST_TIMEOUT_MS;
 }
 
@@ -432,6 +437,47 @@ export interface MusicOpts {
   onInteractionStarted?: (interactionId: string) => void;
 }
 export interface MusicResult { id: string; audios: GeneratedMedia[]; text?: string; usage?: TokenUsage; }
+
+/** One spoken turn. `speaker` is set for dialogue and absent for a monologue. */
+export interface SpeechTurn { text: string; style?: string; speaker?: string; }
+export interface SpeechOpts {
+  /** One turn for a monologue; one per line of dialogue otherwise. */
+  turns: SpeechTurn[];
+  /** Monologue voice (prebuilt name, library id, or the project's `voice_…`). Ignored when `speakers` is set. */
+  voice?: string;
+  /** Dialogue cast: maps each turn's `speaker` to a voice. */
+  speakers?: Array<{ speaker: string; voice: string }>;
+  model?: string;
+  /**
+   * Unlike Lyria's, this lever moves: both 3.8 TTS models honoured
+   * `audio/mp3` live (2026-12-05). WAV is the API default (24kHz mono s16,
+   * a complete RIFF file — no header to add); MP3 is a third the size.
+   */
+  format: 'mp3' | 'wav';
+  timeoutMs?: number;
+  onInteractionStarted?: (interactionId: string) => void;
+}
+export type SpeechResult = MusicResult;
+
+/** The fields of a `/voices` record worth a caller's context. */
+export interface VoiceSummary {
+  id: string;
+  display_name?: string;
+  language_code?: string;
+  gender?: string;
+  pitch?: string;
+  persona?: string;
+  accent?: string;
+  description?: string;
+}
+export interface VoiceFilter {
+  languageCode?: string;
+  regionCode?: string;
+  gender?: 'female' | 'male' | 'neutral';
+  type?: 'prebuilt' | 'replicated' | 'prompted';
+  pageSize: number;
+  pageToken?: string;
+}
 
 export interface GenerateOpts {
   prompt: string;
@@ -1187,6 +1233,76 @@ export class GeminiClient {
       });
     }
     return { id: data.id, audios: await this.downloadAll(audios), text, usage };
+  }
+
+  /**
+   * Text to speech through `/interactions` — the music path with a speech
+   * config. Verified live 2026-12-05 (docs/GEMINI-API.md "Speech").
+   *
+   * Text is a verbatim transcript (inline `<sigh>`/`<long pause>` tags are
+   * performed, not read); delivery direction rides each part's
+   * `speech_metadata.style`. Never backgrounded and never chained: a call
+   * finishes in seconds, and TTS has no meaningful second turn.
+   */
+  async generateSpeech(opts: SpeechOpts): Promise<SpeechResult> {
+    const model = opts.model ?? DEFAULT_SPEECH_MODEL;
+    const content = opts.turns.map((t) => {
+      const meta: Record<string, string> = {};
+      if (t.speaker !== undefined) meta.speaker = t.speaker;
+      if (t.style !== undefined) meta.style = t.style;
+      const part: Record<string, unknown> = { type: 'text', text: t.text };
+      if (Object.keys(meta).length) part.annotations = [{ type: 'speech_metadata', ...meta }];
+      return part;
+    });
+    // The single-speaker array form (`[{voice}]`) is normalised to
+    // `speakers[0]` upstream, so the object form serves both cases.
+    const speakers = opts.speakers?.length
+      ? opts.speakers.map((s) => ({ speaker: s.speaker, voice: s.voice }))
+      : [{ voice: opts.voice ?? DEFAULT_SPEECH_VOICE }];
+    const body: Record<string, unknown> = {
+      model,
+      input: [{ type: 'user_input', content }],
+      response_format: { type: 'audio', mime_type: opts.format === 'wav' ? 'audio/wav' : 'audio/mp3' },
+      generation_config: { speech_config: { speakers } },
+    };
+    const data = await this.postInteraction(body, {
+      timeoutMs: resolveTimeoutMs(opts.timeoutMs, undefined, SPEECH_TIMEOUT_MS),
+      onInteractionStarted: opts.onInteractionStarted,
+    });
+    const usage = this.recordUsage(readUsage(data), model);
+    const { audios, text } = this.extractInteraction(data);
+    if (audios.length === 0) {
+      throw new McpToolError('Gemini returned no audio', {
+        hint: 'The text may have been blocked by a safety filter — try rephrasing it.',
+      });
+    }
+    // MP3 arrives as `audio/mp3; rate=44100; channels=1`. `audio/mpeg` is the
+    // registered type — the one music already emits — so an inline block and
+    // a written file name the same thing.
+    const normalised = (await this.downloadAll(audios)).map((a) => {
+      const base = a.mimeType.split(';', 1)[0]!.trim().toLowerCase();
+      return { ...a, mimeType: base === 'audio/mp3' ? 'audio/mpeg' : base };
+    });
+    return { id: data.id, audios: normalised, text, usage };
+  }
+
+  /**
+   * One page of `GET /v1beta/voices` (2,150 prebuilt voices across 53 locales
+   * as of 2026-12-05, ~880KB in full — so always a page). Snake_case response;
+   * camelCase query names. `GET /voices/{id}` 404s for prebuilt voices, so the
+   * list is the only way to read one.
+   */
+  async listVoices(filter: VoiceFilter): Promise<{ voices: VoiceSummary[]; next_page_token?: string }> {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(filter)) if (v !== undefined) q.set(k, String(v));
+    const data = await this.call<{ voices?: Array<Record<string, unknown>>; next_page_token?: string }>('GET', `/voices?${q}`);
+    const pick = ['id', 'display_name', 'language_code', 'gender', 'pitch', 'persona', 'accent', 'description'] as const;
+    const voices = (data.voices ?? []).map((v) => {
+      const out: Record<string, unknown> = {};
+      for (const k of pick) if (v[k] !== undefined && v[k] !== '') out[k] = v[k];
+      return out as unknown as VoiceSummary;
+    });
+    return data.next_page_token ? { voices, next_page_token: data.next_page_token } : { voices };
   }
 
   /**

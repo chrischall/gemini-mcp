@@ -20,6 +20,7 @@ import { registerSetTools } from './tools/set.js';
 import { registerInteractTools } from './tools/interact.js';
 import { registerVideoTools } from './tools/video.js';
 import { registerMusicTools } from './tools/music.js';
+import { registerSpeechTools } from './tools/speech.js';
 import { registerJobTools } from './tools/jobs.js';
 import { registerUsageTools } from './tools/usage.js';
 import { registerFileTools } from './tools/files.js';
@@ -54,6 +55,7 @@ export const TOOL_REGISTRARS: Array<ToolRegistrar<GeminiClient>> = [
   registerInteractTools,
   registerVideoTools,
   registerMusicTools,
+  registerSpeechTools,
   registerJobTools,
   registerUsageTools,
   registerFileTools,

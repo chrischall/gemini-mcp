@@ -68,6 +68,7 @@ describe('tool annotations', () => {
     gemini_interact: true,
     gemini_video_generate: true,
     gemini_music_generate: true,
+    gemini_speech_generate: true,
     gemini_get_result: true,
     gemini_upload_file: false,
     gemini_delete_file: true,
