@@ -1,5 +1,28 @@
 # Changelog
 
+## [2.6.0](https://github.com/chrischall/gemini-mcp/compare/v2.5.1...v2.6.0) (2026-12-05)
+
+
+### Features
+
+* **speech:** add gemini_speech_generate and gemini_list_voices (Gemini 3.8 TTS) ([#330](https://github.com/chrischall/gemini-mcp/issues/330)) ([975a15e](https://github.com/chrischall/gemini-mcp/commit/975a15e4b597302f1a3a62ea1c312807f6571f16))
+* **video:** default to omni 1.2 and add duration_seconds (3-15s) ([#329](https://github.com/chrischall/gemini-mcp/issues/329)) ([6cf5044](https://github.com/chrischall/gemini-mcp/commit/6cf5044bad7c3d872bc4928b72dfaa03dd7043a4))
+* **voices:** create custom voices — design, remix and clone ([#332](https://github.com/chrischall/gemini-mcp/issues/332)) ([4625bb8](https://github.com/chrischall/gemini-mcp/commit/4625bb862dc3072d944a97a2334ed9f549cfada9))
+
+
+### Bug Fixes
+
+* **deps:** Bump cross-spawn ([#328](https://github.com/chrischall/gemini-mcp/issues/328)) ([fc37799](https://github.com/chrischall/gemini-mcp/commit/fc3779944d9b77c517e0ff4900dde9182ef1bc38))
+* **deps:** Bump the production-dependencies group with 2 updates ([#322](https://github.com/chrischall/gemini-mcp/issues/322)) ([7be60c5](https://github.com/chrischall/gemini-mcp/commit/7be60c52dc25e9b981aaf15a48190e7eaba5a5a2))
+* **deps:** Bump undici ([#320](https://github.com/chrischall/gemini-mcp/issues/320)) ([27a5608](https://github.com/chrischall/gemini-mcp/commit/27a5608504a2065a9487b25b8e52ac1c4d7c28bd))
+* **deps:** Bump undici ([#326](https://github.com/chrischall/gemini-mcp/issues/326)) ([49d910b](https://github.com/chrischall/gemini-mcp/commit/49d910b7695c73ba093a266e34a9290a58eece8c))
+* **voices:** always store clones and accept M4A recordings ([#333](https://github.com/chrischall/gemini-mcp/issues/333)) ([245df9c](https://github.com/chrischall/gemini-mcp/commit/245df9c6dabe981a0889fb0823501617b0c17e16))
+
+
+### Documentation
+
+* **voices:** record the stored-clone response, verified live ([#335](https://github.com/chrischall/gemini-mcp/issues/335)) ([70b6313](https://github.com/chrischall/gemini-mcp/commit/70b6313120569259221c8d7261120bcbb0516264))
+
 ## [2.5.1](https://github.com/chrischall/gemini-mcp/compare/v2.5.0...v2.5.1) (2026-11-07)
 
 
