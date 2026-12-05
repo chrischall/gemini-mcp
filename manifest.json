@@ -163,7 +163,15 @@
     },
     {
       "name": "gemini_list_voices",
-      "description": "Browse the TTS voice catalogue (~2,150 voices, 53 locales), filtered by language, region or gender"
+      "description": "Browse the TTS voice catalogue (~2,150 voices, 53 locales) and your own custom voices, filtered or searched"
+    },
+    {
+      "name": "gemini_create_voice",
+      "description": "Create a reusable custom TTS voice: design one from a description, remix an existing voice, or clone a consenting speaker from recordings"
+    },
+    {
+      "name": "gemini_delete_voice",
+      "description": "Delete a custom voice (voice_…) from the project"
     },
     {
       "name": "gemini_get_result",

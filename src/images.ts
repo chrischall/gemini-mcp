@@ -217,7 +217,7 @@ export async function writeSidecar(imagePath: string, data: Record<string, unkno
  * interact re-attach guard — so a relative GEMINI_INPUT_DIR must not leak
  * through). Throws a helpful `McpToolError` (labelled `kind`) if none are found.
  */
-function resolveInputPath(p: string, kind: 'Image' | 'Video'): string {
+function resolveInputPath(p: string, kind: 'Image' | 'Video' | 'Audio'): string {
   if (isAbsolute(p) && existsSync(p)) return p;
   const inputDir = readEnvVar('GEMINI_INPUT_DIR');
   if (inputDir) {
@@ -243,6 +243,11 @@ export function resolveImagePath(p: string): string {
 /** Resolve a local video path (absolute → GEMINI_INPUT_DIR → cwd). */
 export function resolveVideoPath(p: string): string {
   return resolveInputPath(p, 'Video');
+}
+
+/** Resolve a local audio path (absolute → GEMINI_INPUT_DIR → cwd). */
+export function resolveAudioPath(p: string): string {
+  return resolveInputPath(p, 'Audio');
 }
 
 /** Video MIME types the Gemini Files API accepts, by file extension

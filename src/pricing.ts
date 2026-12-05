@@ -111,7 +111,10 @@ export const RATE_CARD: Readonly<Record<string, ModelRates>> = Object.freeze({
   // TTS (GA 2026-09-22; rates read 2026-12-05, after PRICED_AT): pure
   // per-token, input text + audio output, at 25 audio tokens a second —
   // confirmed live (4,859 tokens -> 194.4s). No text is produced, so there is
-  // no text rate to quote; 0 rather than inventing one. ⚠️ Google lists both
+  // no text rate to quote; 0 rather than inventing one. CAVEAT: one voice
+  // creation (2026-12-05) also reported 811 thought tokens beside 578 audio;
+  // Google publishes no thinking rate for TTS, so those price at 0 here and a
+  // voice-creation estimate may run low. ⚠️ Google lists both
   // DOUBLING on 2027-01-01 ($1 in; $18 / $12 audio out) — update then, or
   // override with GEMINI_RATE_CARD.
   'gemini-3.8-flash-tts': { input: 0.5, text_output: 0, audio_output: 9.0 },

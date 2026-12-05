@@ -574,10 +574,52 @@ record is long; what the code rests on:
   query params are refused. `GET /voices/{id}` 404s for prebuilt ids — it is
   a getter for custom voices only. Library ids (`en-gb-advisor-1`) work as a
   `voice`; names are case-insensitive. An unknown name is a free 400.
-- **Not implemented, on purpose:** creating voices (design, remix,
-  replication — `POST /voices`). Persistent project state (200-voice cap,
-  1-year sliding TTL), no published price, and replication needs a consent
-  recording from the speaker. See the doc comment in `src/tools/speech.ts`.
+- **Creating voices** shipped separately — see "Custom voices" below.
+
+### Custom voices — `POST/GET/DELETE /v1beta/voices` (verified live 2026-12-05)
+
+Design and remix verified end to end (create → synthesize → list → delete);
+replication verified up to the consent check. Every test voice was deleted
+afterwards (`type=prompted` lists 0).
+
+- **Create is synchronous**, ~20s, and returns the voice directly — no
+  operation to poll. It is **billed** as audio output for the preview it
+  renders (`usage` on the response: 625-777 audio tokens ≈ $0.006-0.007,
+  priced as `gemini-3.8-flash-tts`, which is the `model` the response names).
+  One creation also reported `total_thought_tokens: 811` beside 578 audio;
+  no thinking rate is published for TTS, so the estimate prices them at 0.
+- **Design:** `{store:true, voice:{type:"prompted", display_name?, gender?,
+  language_code?, prompted:{input}}}`. Response: `id` (`voice_…`), `model`,
+  `type`, `display_name`, `gender`, `language_code`, `expire_time` (+1 year),
+  `prompted`, `sample_audio {mime_type:"audio/wav", data}` (~25-30s), `usage`.
+- **Naming a model breaks design:** `model:"gemini-3.8-flash-lite-tts"` →
+  `400 … does not support Prompted Voice Design. Omit 'model'…`. The voice the
+  default model makes synthesizes fine on Flash-Lite (verified), so the client
+  never sends `model`.
+- **`gender` is free text upstream.** `"banana"` was accepted and CREATED a
+  voice — the tool's enum is the only check, and a schema probe that relies
+  on an invalid `gender` is not free. (That probe made one voice, deleted.)
+- **`store:false` on a prompted voice** → `400 Prompted voice creation
+  requires store=true.`
+- **Remix:** `prompted:{base_voice, input}`, base = a stored `voice_…` or a
+  library id (`en-gb-advisor-1`) — both verified; a new `voice_…` each time.
+  **A non-existent `base_voice` returns a bare `500 INTERNAL` "Voice synthesis
+  service failed to process the request."**, which names nothing; `createVoice`
+  rewrites that into a message pointing at `base_voice`. On a POST, mcp-utils
+  surfaces a 5xx as `WriteOutcomeUnknownError` wrapping the `ApiError`.
+- **Replication:** `{type:"replicated", replicated:{source_audio:{mime_type,
+  data}, consent_audio:{…}}}`. **Inline only** — `source_audio.uri` is an
+  "Unknown parameter", so no Files-API promotion. Missing consent →
+  `400 Missing consent_audio.` A TTS-generated WAV as both clips →
+  `FINISH_REASON_INPUT_VR_TAKEDOWN` "Consent flow failed … The recorded phrase
+  didn't match the text on screen." **A successful clone has not been run**
+  (it needs a real person's recordings), so the success response's field
+  names are DOCS-ONLY; `createVoice` reads `id ?? key ?? replicated_voice.{id,key}`.
+- **List:** `type=prompted|replicated` returns only your voices (newest
+  first; no `sample_audio`). `search=` matches name and description
+  (verified). `GET /voices/{id}` works for custom ids and returns the sample.
+- **Delete:** `DELETE /voices/{id}` → `200 {}`; a later GET is the generic
+  "not found or no permission" 404.
 
 ### omni 1.2 and `duration` (verified live 2026-12-05)
 
