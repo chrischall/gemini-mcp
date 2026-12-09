@@ -228,19 +228,47 @@ export interface ImageInput {
   mimeType: string;
 }
 
+/**
+ * Nano Banana 3's hard-mask edit tags two inputs: the image being edited and
+ * a same-size PNG whose white pixels are the editable region. Verified live
+ * 2026-12-08 on both APIs, which spell it differently (generateContent:
+ * part-level `image_metadata.reference_type` BASE_IMAGE / MASK; Interactions:
+ * an `image_metadata` annotation, lowercase).
+ */
+export type ImageRole = 'base_image' | 'mask';
+
 /** `generateContent` part for one reference image (by uri, else inline). */
-function generatePart(img: ImageInput): Record<string, unknown> {
-  return img.uri
+function generatePart(img: ImageInput, role?: ImageRole): Record<string, unknown> {
+  const part: Record<string, unknown> = img.uri
     ? { file_data: { file_uri: img.uri, mime_type: img.mimeType } }
     : { inline_data: { mime_type: img.mimeType, data: img.base64 } };
+  if (role) part.image_metadata = { reference_type: role.toUpperCase() };
+  return part;
 }
 
 /** Interactions `input` part for one reference image (by uri, else inline). */
-function interactPart(img: ImageInput): Record<string, unknown> {
-  return img.uri
+function interactPart(img: ImageInput, role?: ImageRole): Record<string, unknown> {
+  const part: Record<string, unknown> = img.uri
     ? { type: 'image', uri: img.uri, mime_type: img.mimeType }
     : { type: 'image', mime_type: img.mimeType, data: img.base64 };
+  if (role) part.annotations = [{ type: 'image_metadata', reference_type: role }];
+  return part;
 }
+
+/** Nano Banana 3 output background. `transparent` returns an RGBA PNG. */
+export type ImageBackground = 'transparent' | 'opaque';
+/**
+ * Nano Banana 3 generateContent tasks (`imageConfig.task`). `upscale` takes
+ * input images and NO text (a prompt is a 400); `svg` returns a layered SVG
+ * plus a PNG preview of it.
+ */
+export type ImageTask = 'upscale' | 'svg';
+const IMAGE_TASK_ENUM: Record<ImageTask, string> = { upscale: 'UPSCALE', svg: 'SVG_LAYERING' };
+/**
+ * Google asks for 300s on SVG and 4K/8K upscales; live 2026-12-08 an SVG took
+ * 29-45s and a 2K upscale 11-14s, so the budget is generous, not measured.
+ */
+const IMAGE_TASK_TIMEOUT_MS = 300_000;
 
 /** A single grounding source. Both fields optional — defensive against a beta
  * API omitting one (the doc shows `{uri, title}` always present). */
@@ -271,6 +299,10 @@ export interface InteractOpts {
   aspectRatio?: string;
   imageSize?: string;
   thinkingLevel?: 'minimal' | 'medium' | 'high';
+  /** Nano Banana 3 only. */
+  background?: ImageBackground;
+  /** Nano Banana 3 hard-mask edit: tags images[0] as the base and appends this. */
+  mask?: ImageInput;
   previousInteractionId?: string;
   googleSearch?: boolean;
   /** Grounding search types; setting this implies google_search grounding. */
@@ -521,7 +553,13 @@ export interface GenerateOpts {
   aspectRatio?: string;
   imageSize?: string;
   seed?: number;
+  /** Nano Banana 3 only (generateContent). */
+  task?: ImageTask;
   thinkingLevel?: 'minimal' | 'medium' | 'high';
+  /** Nano Banana 3 only. */
+  background?: ImageBackground;
+  /** Nano Banana 3 hard-mask edit: tags images[0] as the base and appends this. */
+  mask?: ImageInput;
   googleSearch?: boolean;
   videoUrl?: string;
   /** MIME type for the video reference (default `video/mp4` — the YouTube path). */
@@ -1069,18 +1107,20 @@ export class GeminiClient {
 
   async generate(opts: GenerateOpts): Promise<GenerateResult> {
     const model = resolveModel(opts.model, readEnvVar('GEMINI_IMAGE_MODEL'));
-    const parts: unknown[] = [{ text: opts.prompt }];
-    for (const img of opts.images ?? []) parts.push(generatePart(img));
+    // Upscale is image-only: any text part is a 400.
+    const parts: unknown[] = opts.task === 'upscale' ? [] : [{ text: opts.prompt }];
+    for (const [i, img] of (opts.images ?? []).entries()) parts.push(generatePart(img, opts.mask && i === 0 ? 'base_image' : undefined));
+    if (opts.mask) parts.push(generatePart(opts.mask, 'mask'));
     if (opts.videoUrl) {
       parts.push({ file_data: { file_uri: opts.videoUrl, mime_type: opts.videoMimeType ?? 'video/mp4' } });
     }
     const generationConfig: Record<string, unknown> = { responseModalities: ['TEXT', 'IMAGE'] };
-    if (opts.aspectRatio || opts.imageSize) {
-      const imageConfig: Record<string, string> = {};
-      if (opts.aspectRatio) imageConfig.aspectRatio = opts.aspectRatio;
-      if (opts.imageSize) imageConfig.imageSize = opts.imageSize;
-      generationConfig.imageConfig = imageConfig;
-    }
+    const imageConfig: Record<string, string> = {};
+    if (opts.task) imageConfig.task = IMAGE_TASK_ENUM[opts.task];
+    if (opts.aspectRatio) imageConfig.aspectRatio = opts.aspectRatio;
+    if (opts.imageSize) imageConfig.imageSize = opts.imageSize;
+    if (opts.background) imageConfig.background = opts.background.toUpperCase();
+    if (Object.keys(imageConfig).length) generationConfig.imageConfig = imageConfig;
     if (opts.seed !== undefined) generationConfig.seed = opts.seed;
     if (opts.thinkingLevel !== undefined) generationConfig.thinkingConfig = { thinkingLevel: opts.thinkingLevel };
     const requestBody: Record<string, unknown> = { contents: [{ parts }], generationConfig };
@@ -1093,7 +1133,7 @@ export class GeminiClient {
       'POST',
       `/models/${model}:generateContent`,
       requestBody,
-      resolveTimeoutMs(opts.timeoutMs, opts.imageSize),
+      resolveTimeoutMs(opts.timeoutMs, opts.imageSize, opts.task ? IMAGE_TASK_TIMEOUT_MS : undefined),
     );
     // Recorded HERE, not at the return: the call is already billed by the
     // time the response lands, and the "no image" throw below is a real
@@ -1140,12 +1180,16 @@ export class GeminiClient {
     const model = resolveModel(opts.model, readEnvVar('GEMINI_IMAGE_MODEL'));
 
     const inputParts: unknown[] = [{ type: 'text', text: opts.input }];
-    for (const img of opts.images ?? []) inputParts.push(interactPart(img));
+    for (const [i, img] of (opts.images ?? []).entries()) inputParts.push(interactPart(img, opts.mask && i === 0 ? 'base_image' : undefined));
+    if (opts.mask) inputParts.push(interactPart(opts.mask, 'mask'));
     if (opts.videoUrl) {
       inputParts.push({ type: 'video', uri: opts.videoUrl, mime_type: opts.videoMimeType ?? 'video/mp4' });
     }
 
-    const responseFormat: Record<string, unknown> = { type: 'image', mime_type: 'image/jpeg' };
+    // Transparency needs PNG: with image/jpeg the API answers 400 "Transparent
+    // image generation requires output MIME type 'image/png'" (live 2026-12-08).
+    const responseFormat: Record<string, unknown> = { type: 'image', mime_type: opts.background === 'transparent' ? 'image/png' : 'image/jpeg' };
+    if (opts.background) responseFormat.background = opts.background;
     if (opts.aspectRatio) responseFormat.aspect_ratio = opts.aspectRatio;
     if (opts.imageSize) responseFormat.image_size = opts.imageSize;
 

@@ -39,8 +39,14 @@ import { GeminiClient } from '../src/client.js';
  * Raised deliberately to 59,000 for custom voices (2026-12-05): 57,921 bytes —
  * gemini_create_voice (3.3KB, most of it the consent sentence a clone must
  * quote and the confirm note) plus gemini_delete_voice (1.1KB).
+ *
+ * Raised deliberately to 60,500 for Nano Banana 3's features (2026-12-08):
+ * 60,041 bytes. `background` on four tools, `mask` on two, `svg` on two,
+ * `upscale` on one and the custom-size pattern on three, after trimming each
+ * description to a clause (the rationale lives in doc comments) and folding
+ * the size enum + pattern into one regex instead of an anyOf.
  */
-const BUDGET_BYTES = 59_000;
+const BUDGET_BYTES = 60_500;
 
 /** No single tool should dominate — the largest today is ~7.5KB. */
 const PER_TOOL_BUDGET_BYTES = 9_000;

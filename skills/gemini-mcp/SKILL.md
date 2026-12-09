@@ -339,6 +339,13 @@ Condensed from Google's official Nano Banana prompting guide. Core rule:
 - **`seed`** makes a result reproducible; it's echoed in the result metadata (a random one is chosen + echoed when omitted). `count>1` uses `seed, seed+1, …` so the images differ. Determinism isn't fully guaranteed by the model.
 - **`filename`/`basename`** set the output name (extension stripped); names never overwrite (a `-2`, `-3` suffix is added). The result echoes the absolute path(s), `model`, `seed`, and aspect/size.
 - **No edit-strength control.** Gemini exposes no denoise/strength knob, and Nano Banana over-preserves the input — big structural edits ("move/remove/shrink", add a mat border) are often ignored. Workarounds: reroll with a different `seed`, raise `thinking_level` to `high`, use forceful wording, do layout changes (padding/borders) externally, or use `gemini_interact` multi-turn.
+- **Nano Banana 3 options** (`model: "gemini-nano-banana-3"`; refused on other models):
+  - `background: "transparent"` → a PNG with alpha (stickers, logos, cut-outs). For **segmentation** add it and name the object: "Segment the dog".
+  - `svg: true` (generate/edit) → an editable layered `.svg` (real `<text>`, grouped shapes) plus a `.png` preview. Slow (~30-60s); not `inline`. The SVG imports Google Fonts, so it is not fully self-contained.
+  - `upscale: true` (edit) → upscale the input to `image_size` 2K (default)/4K/8K. No prompt, no aspect ratio; 8K needs a 2K input.
+  - `mask: {path | data_base64}` (edit/interact) → a same-size PNG, white = editable; only that area of the FIRST input changes.
+  - **Layers:** ask in the prompt ("Decompose this image into 3 full-canvas layers: 0) background …, 1) …, 2) …", `thinking_level: "high"`); each layer comes back as its own file (`-1`, `-2`, …).
+  - `image_size: "1024x512"` → an exact pixel size (generate/edit/set only).
 - **`thinking_level`** (`minimal`/`medium`/`high`, Gemini 3 models) controls reasoning depth — `high` can improve complex compositions/edits at higher latency/cost. `medium` is Nano Banana 3's default; thinking is billed as text output and included in `cost_estimate`.
 - **Model text.** When the model returns a caption/explanation (mostly Gemini 3 **Pro**), it's surfaced as `text` in the result metadata.
 - **`google_search: true`** grounds the image in live Google Search (current events, weather, real data — great for infographics). The result metadata includes `grounding` with the `queries` run and the `sources` (`{uri, title}`) used. (`gemini_interact` surfaces `grounding.queries` — the Interactions API returns no clean source list.)
