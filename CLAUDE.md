@@ -861,9 +861,7 @@ write-verification, transport archetypes, testing traps) live in
   snake/camel fallbacks). The Files API image flow (upload, list, delete) and
   the Interactions `{ type: 'image', uri, mime_type }` input part were the
   last docs-derived shapes; all were verified live 2026-12-08
-  (`docs/GEMINI-API.md`). Still unprobed: omni `4k` output, and the Nano
-  Banana 3 features (transparency, layers, SVG, upscale, masks), which work
-  upstream but which no tool sends yet.
+  (`docs/GEMINI-API.md`), as were omni 1080p and 4k output.
 - **Don't switch to `Authorization: Bearer`** — Gemini ignores it and requests
   401. (The Interactions `Api-Revision` header is history: required in beta,
   dropped at GA.)

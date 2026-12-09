@@ -6,7 +6,7 @@ import { ChainedRequest404Error, type GeminiClient, type ImageInput } from '../c
 import { slugify, baseName, resolveImagePath, writeSidecar, lookupOutputDir, readOutputImageAsInline } from '../images.js';
 import { resolveImageInputs } from '../inputs.js';
 import { findInteractionImages, latestInteractionId } from '../sidecar.js';
-import { emit, reportShape, resolveAspectRatio, orientationSchema, ASPECT_RATIOS, IMAGE_SIZES, IMAGE_SIZE_NOTE, THINKING_LEVELS, assertImageSizeFits, MODEL_CHOICE_GUIDE, resolveVideoInput, videoPathSchema, timeoutMsSchema, timeoutRiskHint, idempotencyKeySchema, asyncSchema, maxWaitMsSchema, withProgressHeartbeat, assertLocalInputsAvailable, imagesUrlSchema, imagesFileUrisSchema, imagesBase64Schema, hostedR2KeysParam, hostedUploadNote, type NamedImage } from './shared.js';
+import { emit, reportShape, resolveAspectRatio, orientationSchema, ASPECT_RATIOS, IMAGE_SIZES, IMAGE_SIZE_NOTE, THINKING_LEVELS, assertImageSizeFits, assertNanoBanana3, backgroundSchema, maskSchema, resolveMask, MODEL_CHOICE_GUIDE, resolveVideoInput, videoPathSchema, timeoutMsSchema, timeoutRiskHint, idempotencyKeySchema, asyncSchema, maxWaitMsSchema, withProgressHeartbeat, assertLocalInputsAvailable, imagesUrlSchema, imagesFileUrisSchema, imagesBase64Schema, hostedR2KeysParam, hostedUploadNote, type NamedImage } from './shared.js';
 import { bytesToBase64 } from '../bytes.js';
 import { fingerprintRequest } from '../jobs.js';
 import { attachCost } from '../pricing.js';
@@ -137,6 +137,8 @@ export function registerInteractTools(server: McpServer, client: GeminiClient): 
           .enum(IMAGE_SIZES)
           .optional()
           .describe(IMAGE_SIZE_NOTE),
+        background: backgroundSchema,
+        mask: maskSchema,
         thinking_level: z
           .enum(THINKING_LEVELS)
           .optional()
@@ -228,12 +230,21 @@ export function registerInteractTools(server: McpServer, client: GeminiClient): 
       const { confirmToken, ...request } = args;
       const gate = await confirmLocalInputs(extra, {
         tool: 'gemini_interact', action: 'interaction.create', description: 'Send local file input(s) to the Gemini Interactions API', endpoint: '/v1beta/interactions',
-        imagePaths: images, videoPath: args.video_path,
+        imagePaths: args.mask?.path ? [...(images ?? []), args.mask.path] : images, videoPath: args.video_path,
         request: { ...request, images, previous_interaction_id: previousInteractionId }, confirmToken,
       });
       if (gate) return gate;
       const model = resolveModel(args.model, readEnvVar('GEMINI_IMAGE_MODEL'));
       assertImageSizeFits(model, args.image_size);
+      if (args.background) assertNanoBanana3(model, 'background');
+      if (args.mask) {
+        assertNanoBanana3(model, 'mask');
+        // The mask applies to the FIRST input image of THIS turn; a chained
+        // turn with none would tag nothing as the base.
+        if (!images?.length && !args.images_base64?.length && !args.images_url?.length && !args.images_file_uris?.length && !args.images_r2_keys?.length && !args.from_clipboard) {
+          throw new McpToolError('`mask` needs the image it applies to as an input on the same call (it masks the FIRST input image).');
+        }
+      }
       // Resolved before the fingerprint so "portrait" and "9:16" are one job.
       const aspectRatio = resolveAspectRatio(args, ASPECT_RATIOS);
       const fingerprint = fingerprintRequest('gemini_interact', {
@@ -242,8 +253,10 @@ export function registerInteractTools(server: McpServer, client: GeminiClient): 
         google_search: args.google_search, search_types: args.search_types,
         images, images_base64: args.images_base64, from_clipboard: args.from_clipboard,
         images_url: args.images_url, images_file_uris: args.images_file_uris, images_r2_keys: args.images_r2_keys,
-        video_url: args.video_url, video_path: args.video_path,
+        video_url: args.video_url, video_path: args.video_path, background: args.background, mask: args.mask,
       });
+      // Before dispatch, so a bad mask is refused on the spot, not via a job.
+      const mask = args.mask ? await resolveMask(args.mask, onDisk) : undefined;
       return client.session.jobs.dispatch({ toolName: 'gemini_interact', fingerprint, idempotencyKey: args.idempotency_key, async: args.async, waitMs: args.max_wait_ms }, async () => {
         const { inputs, report } = await resolveImageInputs({ ...args, images }, client);
         const video = await withProgressHeartbeat(extra, 'Uploading video to the Gemini Files API', () => resolveVideoInput(args, client));
@@ -257,6 +270,8 @@ export function registerInteractTools(server: McpServer, client: GeminiClient): 
           searchTypes: args.search_types,
           videoUrl: video.videoUrl,
           videoMimeType: video.videoMimeType,
+          background: args.background,
+          mask,
           timeoutMs: args.timeout_ms,
         };
         // A 404 on a chained request proves *something* was missing, not that it

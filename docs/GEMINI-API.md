@@ -56,11 +56,27 @@ models.
 - **Interactions:** works with `response_format: {type: image, image_size}`; the
   steps are `thought` then `model_output`.
 
-### Nano Banana 3 features — request shapes (verified live 2026-12-08, NOT exposed by the tools)
+### Nano Banana 3 features — request shapes (verified live 2026-12-08)
 
 Google documents these for the Interactions API. Each one below was run once at
-1K or 2K. None is reachable through the MCP tools yet, because nothing sends
-these fields.
+1K or 2K. **What the tools send** (each run live through the tools 2026-12-08):
+
+| Option | Tools | Sent as |
+|---|---|---|
+| `background: transparent \| opaque` | generate, edit, set, interact | generateContent `imageConfig.background: TRANSPARENT/OPAQUE`; Interactions `response_format.background`, switching `mime_type` to `image/png` for transparent |
+| `image_size: "<W>x<H>"` | generate, edit, set | generateContent `imageConfig.imageSize`. **Interactions refuses any custom size** (`Supported values: '512', '1K', '2K', '4K', '8K'`), so `gemini_interact` keeps the enum |
+| `svg: true` | generate, edit | `imageConfig.task: SVG_LAYERING`. The response is two image parts, `image/svg+xml` and a PNG preview; both are written under one name. Refused with `inline` (an SVG is not an image block). Took 29-59s live, so it carries `timeout_risk` and a 300s upstream default |
+| `upscale: true` | edit | `imageConfig.task: UPSCALE` with NO text part. 2K by default, else 4K/8K; refuses a prompt, an aspect ratio, `svg` or `mask`. Through generateContent the result came back JPEG (2688x1512 from a 1344x756 input) and `usageMetadata` reported no input tokens at all |
+| `mask: {path \| data_base64}` | edit, interact | generateContent part `image_metadata.reference_type: BASE_IMAGE` on the first input plus `MASK` on the mask; Interactions `annotations: [{type: image_metadata, reference_type: base_image \| mask}]`. PNG only, refused otherwise; a local path is confirm-gated like `images` |
+| Layers / segmentation | edit, interact (prompt only) | No field: ask for them in the prompt. generateContent returned all 3 layers in ONE response (layer 0 JPEG, the cut-outs RGBA PNG), so generate/edit now keep EVERY image a call returns (`-1`, `-2`, …). They used to keep only `images[0]` |
+
+Every option is **refused on other models** before anything is sent. Nano
+Banana 2.1 answered transparency with a free 400 ("Transparent image generation
+is not supported by this model"), and its size list is `1K, 2K, 4K, 512, 512P,
+512PX`: no 8K, no custom sizes, and, contrary to Google's model docs, it does
+accept `512`.
+
+The raw probes:
 
 | Feature | Request | Result |
 |---|---|---|

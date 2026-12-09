@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { McpToolError, minifiedResult, readEnvVar } from '@chrischall/mcp-utils';
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import type { GeminiClient, GeneratedImage, GeneratedMedia, ImageInput } from '../client.js';
-import { resolveVideoPath, videoMimeType } from '../images.js';
+import { resolveVideoPath, videoMimeType, readImageAsInline, decodeImageInput } from '../images.js';
 import { IMAGE_URL_MAX_BYTES, IMAGE_INLINE_MAX_BYTES } from '../fetch-image.js';
 import { bytesToBase64, base64ToBytes, wholeMb } from '../bytes.js';
 import { createDiskSink, type MediaSink, type MediaSidecar } from '../storage/media.js';
@@ -28,6 +28,70 @@ export const IMAGE_SIZES = ['512', '1K', '2K', '4K', '8K'] as const;
 /** Nano Banana 3 (and any later 3.x): the only family offering 8K, and one that refuses 512. */
 const NANO_BANANA_3 = /nano-banana-3(?:[.-]|$)/i;
 
+/** Is this a Nano Banana 3 model id? */
+export function isNanoBanana3(model: string): boolean {
+  return NANO_BANANA_3.test(model);
+}
+
+/**
+ * A custom `<width>x<height>` size. generateContent on Nano Banana 3 only:
+ * "1024x512" came back 1024x512, billed at the 1K tier; Interactions refuses
+ * any (live 2026-12-08: "Supported values: '512', '1K', '2K', '4K', '8K'").
+ */
+export const CUSTOM_IMAGE_SIZE = /^[1-9]\d{1,4}x[1-9]\d{1,4}$/;
+
+/** `image_size` for the generateContent tools: a tier, or a custom size. */
+// One pattern rather than a union of the enum and the pattern: a union
+// serializes as anyOf with both, ~2x the tools/list bytes on three tools.
+export const imageSizeSchema = z
+  .string()
+  .regex(new RegExp(`^(?:${IMAGE_SIZES.join('|')}|${CUSTOM_IMAGE_SIZE.source.slice(1, -1)})$`), `one of ${IMAGE_SIZES.join(', ')}, or "<width>x<height>"`)
+  .optional();
+
+/**
+ * Refuse a Nano Banana 3 feature on any other model, by name, before anything
+ * is sent. Live 2026-12-08, Nano Banana 2.1 answered transparency with
+ * "Transparent image generation is not supported by this model." The rest
+ * are documented as Nano Banana 3's; a clear refusal beats a vague 400.
+ */
+export function assertNanoBanana3(model: string, feature: string): void {
+  if (!isNanoBanana3(model)) {
+    throw new McpToolError(`${feature} is a gemini-nano-banana-3 feature; ${model} does not offer it. Pass model "gemini-nano-banana-3".`);
+  }
+}
+
+/** Nano Banana 3 output background: `transparent` is an RGBA PNG. */
+export const backgroundSchema = z
+  .enum(['transparent', 'opaque'])
+  .optional()
+  .describe('nano-banana-3: transparent = PNG with alpha (stickers, cut-outs)');
+
+/**
+ * A hard-mask edit's mask: a PNG the same size as the first input image, white
+ * where the edit may happen. PNG only — the API refuses a JPEG mask. Small, so
+ * it is always sent inline (never promoted to a Files API upload).
+ */
+export const maskSchema = z
+  .object({
+    path: z.string().min(1).optional(),
+    data_base64: z.string().min(1).optional(),
+  })
+  .optional()
+  .describe('nano-banana-3: same-size PNG (path or base64); only its white area of the first input image changes');
+
+export async function resolveMask(mask: { path?: string; data_base64?: string }, persistsFiles: boolean | undefined): Promise<ImageInput> {
+  const ways = [mask.path, mask.data_base64].filter(Boolean).length;
+  if (ways !== 1) throw new McpToolError('Give `mask` exactly one of `path` or `data_base64`.');
+  if (mask.path && persistsFiles === false) {
+    throw new McpToolError('`mask.path` needs a local filesystem, which this deployment does not have; pass `mask.data_base64` instead.');
+  }
+  const img = mask.path ? await readImageAsInline(mask.path) : decodeImageInput(mask.data_base64!);
+  if (img.mimeType !== 'image/png') {
+    throw new McpToolError(`\`mask\` must be a PNG (got ${img.mimeType}); the API refuses any other format.`);
+  }
+  return img;
+}
+
 /**
  * Refuse a size the model is documented or observed not to offer, before
  * anything is sent upstream. Live 2026-12-08, gemini-nano-banana-3 answered
@@ -40,6 +104,9 @@ export function assertImageSizeFits(model: string, imageSize: string | undefined
   const nb3 = NANO_BANANA_3.test(model);
   if (imageSize === '512' && nb3) {
     throw new McpToolError(`image_size "512" is not offered by ${model}; use 1K, 2K, 4K or 8K.`);
+  }
+  if (imageSize && CUSTOM_IMAGE_SIZE.test(imageSize) && !nb3) {
+    throw new McpToolError(`image_size "${imageSize}": a custom <width>x<height> size is gemini-nano-banana-3 only; ${model} takes 1K, 2K or 4K.`);
   }
   if (imageSize === '8K' && !nb3) {
     throw new McpToolError(`image_size "8K" is not offered by ${model}; it is gemini-nano-banana-3 only. Use 4K, or model "gemini-nano-banana-3".`);
@@ -126,7 +193,9 @@ export const orientationSchema = z
  * so the guidance can't drift between them.
  */
 /** Shared `image_size` description: one string, so the four tools cannot drift. */
-export const IMAGE_SIZE_NOTE = 'Output resolution (512 = 0.5K, gemini-3.1-flash-image only; 8K gemini-nano-banana-3 only)';
+export const IMAGE_SIZE_NOTE = 'Output resolution (512 = 0.5K, not on gemini-nano-banana-3; 8K gemini-nano-banana-3 only)';
+/** The generateContent tools' version, which also takes a custom size. */
+export const IMAGE_SIZE_NOTE_CUSTOM = `${IMAGE_SIZE_NOTE.slice(0, -1)}; or WxH pixels there)`;
 
 export const MODEL_CHOICE_GUIDE =
   'gemini-nano-banana-2.1 (Nano Banana 2.1, the default) is the generalist: fast, 4K, reliable text, strong ' +
@@ -437,7 +506,8 @@ export const sharedImageSchema = {
     .optional()
     .describe('Exact output aspect ratio. For a plain landscape/portrait/square request, `orientation` is the shorthand; this wins if both are given.'),
   orientation: orientationSchema,
-  image_size: z.enum(IMAGE_SIZES).optional().describe(IMAGE_SIZE_NOTE),
+  image_size: imageSizeSchema.describe(IMAGE_SIZE_NOTE_CUSTOM),
+  background: backgroundSchema,
   output_dir: z.string().optional().describe('Directory to write images to (default: $GEMINI_OUTPUT_DIR or ~/Downloads/gemini-mcp)'),
   inline: z.boolean().optional().describe('Return the image as an inline image block you can SEE, instead of a path (stdio) or link (hosted). The default costs nothing to carry and hands back a reference you can reuse; use this when you need to check the result yourself. On the hosted connector gemini_view_media does the same for an image you already have'),
   seed: z.number().int().optional().describe('Seed for reproducible generation; random if omitted'),
@@ -590,14 +660,16 @@ export async function withProgressHeartbeat<T>(
  * the advice for the async job handle — pointing a Worker's caller at "look in
  * the output dir" would be advice about a filesystem that does not exist.
  */
-export function timeoutRiskHint(opts: { model: string; imageSize?: string; count?: number; persistsFiles?: boolean }): string | undefined {
+export function timeoutRiskHint(opts: { model: string; imageSize?: string; count?: number; persistsFiles?: boolean; task?: 'svg' | 'upscale' }): string | undefined {
   // Delimiter-anchored so real Pro ids (gemini-3-pro-image, nano-banana-pro)
   // match but incidental substrings (…-prototype-…, …-flash-proxy) don't.
   const proModel = /(?:^|[-_./])pro(?:[-_./]|$)/i.test(opts.model);
   const bigSize = opts.imageSize === '4K' || opts.imageSize === '8K' ? opts.imageSize : undefined;
   const multi = (opts.count ?? 1) > 1;
-  if (!proModel && !bigSize && !multi) return undefined;
-  const why = [proModel && 'Pro model', bigSize && `${bigSize} output`, multi && `count=${opts.count}`]
+  // A layered SVG took 29-59s live (2026-12-08); an upscale to 4K/8K is covered by bigSize.
+  const svg = opts.task === 'svg';
+  if (!proModel && !bigSize && !multi && !svg) return undefined;
+  const why = [proModel && 'Pro model', bigSize && `${bigSize} output`, multi && `count=${opts.count}`, svg && 'SVG output']
     .filter(Boolean)
     .join(' + ');
   const lead = `Slow config (${why}) can exceed a host's tools/call timeout (e.g. Claude Desktop ~30s, error -32001). `;

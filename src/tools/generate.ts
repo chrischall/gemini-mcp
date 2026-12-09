@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/server';
-import { readEnvVar, messageOf } from '@chrischall/mcp-utils';
+import { readEnvVar, messageOf, McpToolError } from '@chrischall/mcp-utils';
 import { resolveModel } from '../models.js';
-import type { GeminiClient, GroundingResult } from '../client.js';
+import type { GeminiClient, GeneratedImage, GroundingResult } from '../client.js';
 import { slugify, baseName } from '../images.js';
 import { resolveImageInputs, requireImageInput } from '../inputs.js';
-import { emit, resolveAspectRatio, ASPECT_RATIOS, sharedImageSchema, assertImageSizeFits, pickSeed, buildMeta, timeoutRiskHint, resolveVideoInput, videoPathSchema, withProgressHeartbeat, assertLocalInputsAvailable, imagesUrlSchema, imagesFileUrisSchema, imagesBase64Schema, imagesR2KeysSchema, charactersSchema, styleSchema, resolveCharacterRefs, composePrompt, type NamedImage} from './shared.js';
+import { emit, resolveAspectRatio, ASPECT_RATIOS, sharedImageSchema, assertImageSizeFits, assertNanoBanana3, maskSchema, resolveMask, pickSeed, buildMeta, timeoutRiskHint, resolveVideoInput, videoPathSchema, withProgressHeartbeat, assertLocalInputsAvailable, imagesUrlSchema, imagesFileUrisSchema, imagesBase64Schema, imagesR2KeysSchema, charactersSchema, styleSchema, resolveCharacterRefs, composePrompt, type NamedImage} from './shared.js';
 import { fingerprintRequest } from '../jobs.js';
 import { sumUsage, type TokenUsage } from '../usage.js';
 import { attachCost } from '../pricing.js';
@@ -20,6 +20,31 @@ const REFINE_HINT =
   'To iteratively refine this image, use gemini_interact (pass the output file via `images` on the first call, ' +
   'then chain `previous_interaction_id` on each subsequent call).';
 
+/**
+ * Name every image one call returned. Most calls return one, which keeps its
+ * plain name. Nano Banana 3 can return several: a layer decomposition or a
+ * multi-object segmentation is one image per layer or object, in order, and
+ * those get -1, -2, … An SVG and its PNG preview share one name, since their
+ * extensions already tell them apart. Keeping only `images[0]` silently
+ * dropped every layer but the background.
+ */
+function nameAll(images: GeneratedImage[], base: string, svg?: boolean): NamedImage[] {
+  if (images.length === 1 || svg) return images.map((image) => ({ image, base }));
+  return images.map((image, j) => ({ image, base: `${base}-${j + 1}` }));
+}
+
+/** `svg: true` — the schema field and its guards, shared by generate and edit. */
+const svgSchema = z
+  .boolean()
+  .optional()
+  .describe('nano-banana-3: also return an editable layered SVG (+ PNG preview); not inline');
+
+function assertSvgFits(model: string, args: { svg?: boolean; inline?: boolean }): void {
+  if (!args.svg) return;
+  assertNanoBanana3(model, 'svg');
+  if (args.inline) throw new McpToolError('`svg: true` cannot be returned `inline`: an SVG is not an image block. Drop `inline` and open the written .svg.');
+}
+
 export function registerGenerateTools(server: McpServer, client: GeminiClient): void {
   server.registerTool(
     'gemini_image_generate',
@@ -31,6 +56,7 @@ export function registerGenerateTools(server: McpServer, client: GeminiClient): 
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
       inputSchema: z.object({
         prompt: z.string().min(1).describe('Text prompt describing the image'),
+        svg: svgSchema,
         count: z.number().int().positive().max(8).optional().describe('Number of independent images (default 1)'),
         filename: z.string().optional().describe('Base filename for the output image (extension stripped; default: slugified prompt)'),
         images: z.array(z.string().min(1)).optional().describe('Paths to reference input images (image-conditioned generation). Local paths must be inside GEMINI_REFERENCE_DIR (else GEMINI_UPLOAD_DIR) when set.'),
@@ -63,6 +89,8 @@ export function registerGenerateTools(server: McpServer, client: GeminiClient): 
       const count = args.count ?? 1;
       const model = resolveModel(args.model, readEnvVar('GEMINI_IMAGE_MODEL'));
       assertImageSizeFits(model, args.image_size);
+      if (args.background) assertNanoBanana3(model, 'background');
+      assertSvgFits(model, args);
       // Resolve shape BEFORE fingerprinting: `orientation: 'portrait'` and
       // `aspect_ratio: '9:16'` are the same upstream request, so they must
       // dedup to the same job rather than billing twice (hence the resolved
@@ -73,6 +101,7 @@ export function registerGenerateTools(server: McpServer, client: GeminiClient): 
       const fingerprint = fingerprintRequest('gemini_image_generate', {
         model, prompt: args.prompt, aspect_ratio: aspectRatio, image_size: args.image_size,
         thinking_level: args.thinking_level, google_search: args.google_search, count,
+        background: args.background, svg: args.svg,
         images: args.images, images_base64: args.images_base64, from_clipboard: args.from_clipboard,
         images_url: args.images_url, images_file_uris: args.images_file_uris, images_r2_keys: args.images_r2_keys,
         characters: args.characters, style: args.style,
@@ -123,15 +152,17 @@ export function registerGenerateTools(server: McpServer, client: GeminiClient): 
                 seed: seed + i,
                 thinkingLevel: args.thinking_level,
                 googleSearch: args.google_search,
+                background: args.background,
+                task: args.svg ? 'svg' : undefined,
                 videoUrl: video.videoUrl,
                 videoMimeType: video.videoMimeType,
                 timeoutMs: args.timeout_ms,
               });
-              const { images: [img], text } = result;
+              const { text } = result;
               usages.push(result.usage);
               if (text && !capturedText) capturedText = text;
               if (result.grounding && !capturedGrounding) capturedGrounding = result.grounding;
-              named.push({ image: img, base: count === 1 ? slug : `${slug}-${String(i + 1).padStart(2, '0')}` });
+              named.push(...nameAll(result.images, count === 1 ? slug : `${slug}-${String(i + 1).padStart(2, '0')}`, args.svg));
             } catch (err) {
               firstError ??= err;
               failed.push({ image: i + 1, error: messageOf(err) });
@@ -155,7 +186,7 @@ export function registerGenerateTools(server: McpServer, client: GeminiClient): 
         }
         if (video.videoFileMeta) meta.video_file = video.videoFileMeta;
         meta.hint = REFINE_HINT;
-        const risk = timeoutRiskHint({ model, imageSize: args.image_size, count, persistsFiles: client.mediaSink?.persistsFiles });
+        const risk = timeoutRiskHint({ model, imageSize: args.image_size, count, persistsFiles: client.mediaSink?.persistsFiles, task: args.svg ? 'svg' : undefined });
         if (risk) meta.timeout_risk = risk;
         return emit(named, { ...args, sink: client.mediaSink, sidecar: { prompt: args.prompt } }, meta);
       });
@@ -173,7 +204,10 @@ export function registerGenerateTools(server: McpServer, client: GeminiClient): 
         confirmNote('Local file inputs are confirmed first'),
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
       inputSchema: z.object({
-        prompt: z.string().min(1).describe('Instruction describing the edit or composition'),
+        prompt: z.string().min(1).optional().describe('Instruction describing the edit or composition (required unless `upscale`)'),
+        upscale: z.boolean().optional().describe('nano-banana-3: upscale input to image_size 2K (default)/4K/8K; no prompt'),
+        svg: svgSchema,
+        mask: maskSchema,
         images: z.array(z.string().min(1)).optional().describe('Paths to input image file(s) (1 = edit, 2+ = compose). Local paths must be inside GEMINI_REFERENCE_DIR (else GEMINI_UPLOAD_DIR) when set.'),
         images_url: imagesUrlSchema('Input images'),
         images_file_uris: imagesFileUrisSchema('Input images'),
@@ -196,17 +230,44 @@ export function registerGenerateTools(server: McpServer, client: GeminiClient): 
       const { confirmToken, ...request } = args;
       const gate = await confirmLocalInputs(extra, {
         tool: 'gemini_image_edit', action: 'image.edit', description: SEND_LOCAL_ACTION, endpoint: GENERATE_ENDPOINT,
-        imagePaths: args.images, request, confirmToken,
+        // A local mask is a local file read like any input image.
+        imagePaths: args.mask?.path ? [...(args.images ?? []), args.mask.path] : args.images, request, confirmToken,
       });
       if (gate) return gate;
       const model = resolveModel(args.model, readEnvVar('GEMINI_IMAGE_MODEL'));
       assertImageSizeFits(model, args.image_size);
+      if (args.background) assertNanoBanana3(model, 'background');
+      if (args.mask) assertNanoBanana3(model, 'mask');
+      assertSvgFits(model, args);
+      // Upscale is its own task with its own limits, all of which the API
+      // answers with a 400: no text part, no aspect ratio, 2K/4K/8K output.
+      let imageSize = args.image_size;
+      if (args.upscale) {
+        assertNanoBanana3(model, 'upscale');
+        if (args.prompt) throw new McpToolError('`upscale` takes no prompt (the API refuses one); drop `prompt`.');
+        if (args.aspect_ratio || args.orientation) throw new McpToolError('`upscale` keeps the input\'s aspect ratio; drop `aspect_ratio` / `orientation`.');
+        if (args.svg || args.mask) throw new McpToolError('`upscale` cannot be combined with `svg` or `mask`.');
+        imageSize ??= '2K';
+        if (!['2K', '4K', '8K'].includes(imageSize)) throw new McpToolError(`\`upscale\` outputs 2K, 4K or 8K, not "${imageSize}".`);
+      } else if (!args.prompt) {
+        throw new McpToolError('gemini_image_edit needs a `prompt` describing the edit (only `upscale: true` takes none).');
+      }
+      // Library references LEAD the attachment order (the prompt numbers them
+      // "(1) …"), so with any attached the first input is a character sheet:
+      // the mask would edit it, and an upscale would be sent the sheets too.
+      if ((args.mask || args.upscale) && (args.characters?.length || args.style)) {
+        throw new McpToolError(`\`${args.mask ? 'mask' : 'upscale'}\` cannot be combined with \`characters\` or \`style\`: they act on the first input image, which would be a library reference. Edit or upscale the image on its own call.`);
+      }
+      // Resolved here, before dispatch, so a bad mask is refused on the spot
+      // rather than reported later through an async job.
+      const mask = args.mask ? await resolveMask(args.mask, client.mediaSink?.persistsFiles) : undefined;
       // Resolve shape BEFORE fingerprinting: `orientation: 'portrait'` and
       // `aspect_ratio: '9:16'` are the same upstream request, so they must
       // dedup to the same job rather than billing twice (hence the resolved
       // ratio in the fingerprint below, and no `orientation` alongside it).
       const aspectRatio = resolveAspectRatio(args, ASPECT_RATIOS);
       const fingerprint = fingerprintRequest('gemini_image_edit', {
+        upscale: args.upscale, svg: args.svg, background: args.background, mask: args.mask,
         model, prompt: args.prompt, aspect_ratio: aspectRatio, image_size: args.image_size,
         thinking_level: args.thinking_level, google_search: args.google_search,
         images: args.images, images_base64: args.images_base64, from_clipboard: args.from_clipboard,
@@ -215,25 +276,28 @@ export function registerGenerateTools(server: McpServer, client: GeminiClient): 
       });
       return client.session.jobs.dispatch({ toolName: 'gemini_image_edit', fingerprint, idempotencyKey: args.idempotency_key, async: args.async, waitMs: args.max_wait_ms }, async () => {
         const seed = pickSeed(args.seed);
-        const slug = args.filename ? baseName(args.filename) : slugify(args.prompt);
+        const slug = args.filename ? baseName(args.filename) : slugify(args.prompt ?? 'upscaled');
         const charRefs = await resolveCharacterRefs(client, args.characters, args.style);
-        const prompt = composePrompt(args.prompt, charRefs);
+        const prompt = args.upscale ? '' : composePrompt(args.prompt ?? '', charRefs);
         const { inputs: directInputs, report } = await withProgressHeartbeat(extra, 'Resolving input images', () => resolveImageInputs(args, client));
         const inputs = [...charRefs.inputs, ...directInputs];
-        const result = await withProgressHeartbeat(extra, `Editing image (${model})`, () =>
+        const result = await withProgressHeartbeat(extra, `${args.upscale ? 'Upscaling' : 'Editing'} image (${model})`, () =>
           client.generate({
             prompt,
             images: inputs,
             model: args.model,
             aspectRatio,
-            imageSize: args.image_size,
+            imageSize,
             seed,
             thinkingLevel: args.thinking_level,
             googleSearch: args.google_search,
+            background: args.background,
+            task: args.upscale ? 'upscale' : args.svg ? 'svg' : undefined,
+            mask,
             timeoutMs: args.timeout_ms,
           }));
-        const { images: [img], text } = result;
-        const meta = buildMeta(model, seed, { ...args, aspect_ratio: aspectRatio });
+        const { text } = result;
+        const meta = buildMeta(model, seed, { ...args, aspect_ratio: aspectRatio, image_size: imageSize });
         if (result.usage) meta.usage = result.usage;
         attachCost(meta, model, result.usage);
         if (text) meta.text = text;
@@ -241,9 +305,9 @@ export function registerGenerateTools(server: McpServer, client: GeminiClient): 
         if (report) meta.image_inputs = report;
         if (charRefs.meta) Object.assign(meta, charRefs.meta);
         meta.hint = REFINE_HINT;
-        const risk = timeoutRiskHint({ model, imageSize: args.image_size, persistsFiles: client.mediaSink?.persistsFiles });
+        const risk = timeoutRiskHint({ model, imageSize, persistsFiles: client.mediaSink?.persistsFiles, task: args.upscale ? 'upscale' : args.svg ? 'svg' : undefined });
         if (risk) meta.timeout_risk = risk;
-        return emit([{ image: img, base: slug }], { ...args, sink: client.mediaSink, sidecar: { prompt: args.prompt } }, meta);
+        return emit(nameAll(result.images, slug, args.svg), { ...args, sink: client.mediaSink, sidecar: { prompt: args.prompt ?? '' } }, meta);
       });
     },
   );

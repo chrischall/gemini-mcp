@@ -151,6 +151,8 @@ describe('timeoutRiskHint', () => {
   it('flags 4K output', () => {
     expect(timeoutRiskHint({ model: 'gemini-3.1-flash-image', imageSize: '4K' })).toContain('4K');
     expect(timeoutRiskHint({ model: 'gemini-nano-banana-3', imageSize: '8K' })).toContain('8K');
+    // Live 2026-12-08: an SVG took 29-59s and a layer decomposition 27-37s.
+    expect(timeoutRiskHint({ model: 'gemini-nano-banana-3', task: 'svg' })).toContain('SVG');
   });
 
   it('flags multi-image count', () => {
