@@ -148,6 +148,16 @@ describe('gemini_image_edit', () => {
     await h.close();
   });
 
+  it('a bad mask is refused up front, even with async: true', async () => {
+    const spy = vi.spyOn(client, 'generate').mockRejectedValue(new Error('must not be called'));
+    const h = await gen();
+    const res = await h.callTool('gemini_image_edit', { prompt: 'x', images_base64: [PNG_B64], model: NB3, mask: { data_base64: JPEG_B64 }, async: true });
+    expect(res.isError).toBe(true);
+    expect(errText(res)).toMatch(/PNG/);
+    expect(spy).not.toHaveBeenCalled();
+    await h.close();
+  });
+
   it('mask must be a PNG — the API refuses a JPEG mask', async () => {
     const spy = vi.spyOn(client, 'generate').mockRejectedValue(new Error('must not be called'));
     const h = await gen();
@@ -179,6 +189,16 @@ describe('gemini_interact', () => {
     const res = await h.callTool('gemini_interact', { input: 'replace the sign', images_base64: [PNG_B64], model: NB3, background: 'opaque', mask: { data_base64: PNG_B64 }, output_dir: dir });
     expect(res.isError).toBeFalsy();
     expect(spy).toHaveBeenCalledWith(expect.objectContaining({ background: 'opaque', mask: { base64: PNG_B64, mimeType: 'image/png' } }));
+    await h.close();
+  });
+
+  it('a bad mask is refused up front, even with async: true', async () => {
+    const spy = vi.spyOn(client, 'interact').mockRejectedValue(new Error('must not be called'));
+    const h = await createTestHarness((srv) => registerInteractTools(srv, client));
+    const res = await h.callTool('gemini_interact', { input: 'x', images_base64: [PNG_B64], model: NB3, mask: { data_base64: JPEG_B64 }, async: true });
+    expect(res.isError).toBe(true);
+    expect(errText(res)).toMatch(/PNG/);
+    expect(spy).not.toHaveBeenCalled();
     await h.close();
   });
 

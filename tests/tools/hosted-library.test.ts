@@ -245,3 +245,27 @@ describe('characters on a server with no library (stdio)', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 });
+
+// Character/style references lead the image order (the prompt numbers them
+// "(1) …"), so with them attached the FIRST input is a character sheet: a
+// Nano Banana 3 mask would edit the sheet, and an upscale would get the
+// sheets as well as the photo. PR #343 review.
+describe('gemini_image_edit refuses mask / upscale alongside library references', () => {
+  for (const [label, extra] of [
+    ['mask + characters', { prompt: 'x', mask: { data_base64: PNG_B64 }, characters: ['finn'] }],
+    ['mask + style', { prompt: 'x', mask: { data_base64: PNG_B64 }, style: 'watercolor' }],
+    ['upscale + characters', { upscale: true, characters: ['finn'] }],
+    ['upscale + style', { upscale: true, style: 'watercolor' }],
+  ] as const) {
+    it(label, async () => {
+      const { client } = await hostedClient();
+      const spy = vi.spyOn(client, 'generate').mockResolvedValue(IMAGE);
+      const h = await createTestHarness((srv) => registerGenerateTools(srv, client));
+      const res = await h.callTool('gemini_image_edit', { images_base64: [PNG_B64], model: 'gemini-nano-banana-3', ...extra });
+      await h.close();
+      expect(res.isError).toBe(true);
+      expect(JSON.stringify(res.content)).toMatch(/cannot be combined with `characters` or `style`/);
+      expect(spy).not.toHaveBeenCalled();
+    });
+  }
+});

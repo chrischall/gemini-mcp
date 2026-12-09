@@ -252,6 +252,15 @@ export function registerGenerateTools(server: McpServer, client: GeminiClient): 
       } else if (!args.prompt) {
         throw new McpToolError('gemini_image_edit needs a `prompt` describing the edit (only `upscale: true` takes none).');
       }
+      // Library references LEAD the attachment order (the prompt numbers them
+      // "(1) …"), so with any attached the first input is a character sheet:
+      // the mask would edit it, and an upscale would be sent the sheets too.
+      if ((args.mask || args.upscale) && (args.characters?.length || args.style)) {
+        throw new McpToolError(`\`${args.mask ? 'mask' : 'upscale'}\` cannot be combined with \`characters\` or \`style\`: they act on the first input image, which would be a library reference. Edit or upscale the image on its own call.`);
+      }
+      // Resolved here, before dispatch, so a bad mask is refused on the spot
+      // rather than reported later through an async job.
+      const mask = args.mask ? await resolveMask(args.mask, client.mediaSink?.persistsFiles) : undefined;
       // Resolve shape BEFORE fingerprinting: `orientation: 'portrait'` and
       // `aspect_ratio: '9:16'` are the same upstream request, so they must
       // dedup to the same job rather than billing twice (hence the resolved
@@ -270,7 +279,6 @@ export function registerGenerateTools(server: McpServer, client: GeminiClient): 
         const slug = args.filename ? baseName(args.filename) : slugify(args.prompt ?? 'upscaled');
         const charRefs = await resolveCharacterRefs(client, args.characters, args.style);
         const prompt = args.upscale ? '' : composePrompt(args.prompt ?? '', charRefs);
-        const mask = args.mask ? await resolveMask(args.mask, client.mediaSink?.persistsFiles) : undefined;
         const { inputs: directInputs, report } = await withProgressHeartbeat(extra, 'Resolving input images', () => resolveImageInputs(args, client));
         const inputs = [...charRefs.inputs, ...directInputs];
         const result = await withProgressHeartbeat(extra, `${args.upscale ? 'Upscaling' : 'Editing'} image (${model})`, () =>

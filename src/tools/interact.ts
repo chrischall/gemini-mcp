@@ -255,6 +255,8 @@ export function registerInteractTools(server: McpServer, client: GeminiClient): 
         images_url: args.images_url, images_file_uris: args.images_file_uris, images_r2_keys: args.images_r2_keys,
         video_url: args.video_url, video_path: args.video_path, background: args.background, mask: args.mask,
       });
+      // Before dispatch, so a bad mask is refused on the spot, not via a job.
+      const mask = args.mask ? await resolveMask(args.mask, onDisk) : undefined;
       return client.session.jobs.dispatch({ toolName: 'gemini_interact', fingerprint, idempotencyKey: args.idempotency_key, async: args.async, waitMs: args.max_wait_ms }, async () => {
         const { inputs, report } = await resolveImageInputs({ ...args, images }, client);
         const video = await withProgressHeartbeat(extra, 'Uploading video to the Gemini Files API', () => resolveVideoInput(args, client));
@@ -269,7 +271,7 @@ export function registerInteractTools(server: McpServer, client: GeminiClient): 
           videoUrl: video.videoUrl,
           videoMimeType: video.videoMimeType,
           background: args.background,
-          mask: args.mask ? await resolveMask(args.mask, onDisk) : undefined,
+          mask,
           timeoutMs: args.timeout_ms,
         };
         // A 404 on a chained request proves *something* was missing, not that it
