@@ -476,8 +476,11 @@ billing a generation:
   2026-12-08, through `gemini_video_generate`):** a 3s request returned a
   1920x1080, 24fps, 3.03s H.264 MP4 with AAC audio. That was 26,064 video tokens,
   about 4.5x the 5,793 of a 3s 360p clip, so ~$0.10 a second at $12/1M (the
-  estimate read $0.316). `4k` is still unverified: by the same scaling it would
-  be ~$0.40+ a second.
+  estimate read $0.316). **4k is honoured too (live
+  2026-12-08, via `client.generateVideo`):** a 3s request returned a 3840x2160,
+  24fps, 3.03s H.264 MP4 (27 MB). That was 52,128 video tokens (2x 1080p, 9x
+  360p), about $0.21 a second, and it took **241s** — four times the 60s
+  default, so 4k now defaults to a 600s upstream timeout (`videoTimeoutMs`).
 - **`duration`** — a duration string (`"6s"`, `"12s"` accepted; `"bogus"` →
   `Invalid input at 'response_format'`). Schema-accepted; output length not
   verified.

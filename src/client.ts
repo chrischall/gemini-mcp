@@ -48,6 +48,17 @@ export function resolveTimeoutMs(perCallMs?: number, imageSize?: string, default
   return imageSize === '4K' || imageSize === '8K' ? REQUEST_TIMEOUT_4K_MS : REQUEST_TIMEOUT_MS;
 }
 
+/**
+ * Upstream timeout for one video generation. 4k gets 10 minutes: live
+ * 2026-12-08 a 3s 4k omni clip took 241s, four times the 60s default, which
+ * aborted the call while the clip went on generating (and billing) upstream.
+ * Overrides win as usual.
+ */
+const VIDEO_4K_TIMEOUT_MS = 600_000;
+export function videoTimeoutMs(perCallMs: number | undefined, resolution: string | undefined): number {
+  return resolveTimeoutMs(perCallMs, undefined, resolution === '4k' ? VIDEO_4K_TIMEOUT_MS : undefined);
+}
+
 // Files API (local-video upload — docs/GEMINI-API.md "Files API — local video
 // upload", verified 2026-06-12). The resumable upload endpoint lives under
 // `/upload/v1beta`, NOT the normal `/v1beta` base.
@@ -1208,7 +1219,7 @@ export class GeminiClient {
     // nothing, so re-issuing without the field is free — but a 400 arriving
     // any later (from a background poll, say) is a 400 about a generation that
     // is already running, and re-issuing THAT would pay for the clip twice.
-    const timeoutMs = resolveTimeoutMs(opts.timeoutMs, undefined);
+    const timeoutMs = videoTimeoutMs(opts.timeoutMs, opts.resolution);
     let body = buildBody(true);
     let started: { id: string; status?: string; steps?: Step[] };
     try {

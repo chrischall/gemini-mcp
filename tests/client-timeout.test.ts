@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { WriteOutcomeUnknownError } from '@chrischall/mcp-utils';
-import { GeminiClient, resolveTimeoutMs } from '../src/client.js';
+import { GeminiClient, resolveTimeoutMs, videoTimeoutMs } from '../src/client.js';
 
 // These tests mutate GEMINI_API_KEY / GEMINI_TIMEOUT_MS; restore after each so
 // the suite stays order-independent.
@@ -58,6 +58,24 @@ describe('resolveTimeoutMs', () => {
     expect(resolveTimeoutMs(undefined, undefined)).toBe(60_000);
     process.env.GEMINI_TIMEOUT_MS = '-5';
     expect(resolveTimeoutMs(undefined, undefined)).toBe(60_000);
+  });
+});
+
+describe('videoTimeoutMs', () => {
+  // Live 2026-12-08: a 3s 4k omni clip took 241s, four times the 60s default,
+  // so a default-config 4k call was aborted while it went on generating (and
+  // billing) upstream.
+  it('gives 4k video 10 minutes, everything else the normal default', () => {
+    delete process.env.GEMINI_TIMEOUT_MS;
+    expect(videoTimeoutMs(undefined, '4k')).toBe(600_000);
+    expect(videoTimeoutMs(undefined, '1080p')).toBe(60_000);
+    expect(videoTimeoutMs(undefined, undefined)).toBe(60_000);
+  });
+
+  it('per-call and env overrides still win', () => {
+    process.env.GEMINI_TIMEOUT_MS = '90000';
+    expect(videoTimeoutMs(undefined, '4k')).toBe(90_000);
+    expect(videoTimeoutMs(5_000, '4k')).toBe(5_000);
   });
 });
 
