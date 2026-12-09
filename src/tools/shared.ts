@@ -20,9 +20,38 @@ const DEFAULT_SINK = createDiskSink();
 export const ASPECT_RATIOS = ['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9', '1:4', '4:1', '1:8', '8:1'] as const;
 /**
  * Supported output resolutions. `512` (0.5K) is gemini-3.1-flash-image only — Nano Banana 2.1, the
- * default, documents 1K/2K/4K — while `1K`/`2K`/`4K` work on all image models.
+ * default, documents 1K/2K/4K — while `1K`/`2K`/`4K` work on all image models. `8K` is Nano
+ * Banana 3's alone (GA 2026-12-08; one live 8K image was 8192x8192, 38 MB, 37s, $0.34).
  */
-export const IMAGE_SIZES = ['512', '1K', '2K', '4K'] as const;
+export const IMAGE_SIZES = ['512', '1K', '2K', '4K', '8K'] as const;
+
+/** Nano Banana 3 (and any later 3.x): the only family offering 8K, and one that refuses 512. */
+const NANO_BANANA_3 = /nano-banana-3(?:[.-]|$)/i;
+
+/**
+ * Refuse a size the model is documented or observed not to offer, before
+ * anything is sent upstream. Live 2026-12-08, gemini-nano-banana-3 answered
+ * `512` with "Supported values are: 1K, 2K, 4K, 8K, or '<width>x<height>'",
+ * and Google's pricing lists 8K for Nano Banana 3 only. Every other pairing
+ * passes through: an upstream 400 for a bad size generates nothing, so the
+ * cost of being wrong is a vaguer error, not a bill.
+ */
+export function assertImageSizeFits(model: string, imageSize: string | undefined): void {
+  const nb3 = NANO_BANANA_3.test(model);
+  if (imageSize === '512' && nb3) {
+    throw new McpToolError(`image_size "512" is not offered by ${model}; use 1K, 2K, 4K or 8K.`);
+  }
+  if (imageSize === '8K' && !nb3) {
+    throw new McpToolError(`image_size "8K" is not offered by ${model}; it is gemini-nano-banana-3 only. Use 4K, or model "gemini-nano-banana-3".`);
+  }
+}
+
+/**
+ * Reasoning depth. `medium` is Nano Banana 3's default (its card lists
+ * minimal / medium / high). Even `minimal` thinks: live 2026-12-08 at 1K it
+ * spent 231 thought tokens against 773 at medium, billed at the text rate.
+ */
+export const THINKING_LEVELS = ['minimal', 'medium', 'high'] as const;
 
 /**
  * The words people actually use for shape, as a shorthand over
@@ -96,9 +125,13 @@ export const orientationSchema = z
  * When to pick which Nano Banana model — shared by every tool's `model` param
  * so the guidance can't drift between them.
  */
+/** Shared `image_size` description: one string, so the four tools cannot drift. */
+export const IMAGE_SIZE_NOTE = 'Output resolution (512 = 0.5K, gemini-3.1-flash-image only; 8K gemini-nano-banana-3 only)';
+
 export const MODEL_CHOICE_GUIDE =
   'gemini-nano-banana-2.1 (Nano Banana 2.1, the default) is the generalist: fast, 4K, reliable text, strong ' +
-  'multi-reference consistency. gemini-3-pro-image (Pro) is for the hardest work — best world knowledge, brand ' +
+  'multi-reference consistency. gemini-nano-banana-3 (Nano Banana 3) is the newest, same price, and the only one ' +
+  'offering 8K. gemini-3-pro-image (Pro) is for the hardest work — best world knowledge, brand ' +
   'precision. gemini-3.1-flash-lite-image (Lite) is cheapest: 1K only, no search grounding.';
 
 /**
@@ -112,7 +145,7 @@ export const timeoutMsSchema = z
   .positive()
   .optional()
   .describe(
-    'Upstream timeout in ms for this call (default $GEMINI_TIMEOUT_MS, else 60000 — 120000 at 4K, which runs past 60s)',
+    'Upstream timeout in ms for this call (default $GEMINI_TIMEOUT_MS, else 60000 — 120000 at 4K/8K, which run past 60s)',
   );
 
 /**
@@ -404,11 +437,11 @@ export const sharedImageSchema = {
     .optional()
     .describe('Exact output aspect ratio. For a plain landscape/portrait/square request, `orientation` is the shorthand; this wins if both are given.'),
   orientation: orientationSchema,
-  image_size: z.enum(IMAGE_SIZES).optional().describe('Output resolution (512 = 0.5K, gemini-3.1-flash-image only)'),
+  image_size: z.enum(IMAGE_SIZES).optional().describe(IMAGE_SIZE_NOTE),
   output_dir: z.string().optional().describe('Directory to write images to (default: $GEMINI_OUTPUT_DIR or ~/Downloads/gemini-mcp)'),
   inline: z.boolean().optional().describe('Return the image as an inline image block you can SEE, instead of a path (stdio) or link (hosted). The default costs nothing to carry and hands back a reference you can reuse; use this when you need to check the result yourself. On the hosted connector gemini_view_media does the same for an image you already have'),
   seed: z.number().int().optional().describe('Seed for reproducible generation; random if omitted'),
-  thinking_level: z.enum(['minimal', 'high']).optional().describe('Reasoning depth (Gemini 3 models); higher can help complex/structural edits'),
+  thinking_level: z.enum(THINKING_LEVELS).optional().describe('Reasoning depth (Gemini 3 models), billed as text output; higher can help complex/structural edits'),
   google_search: z.boolean().optional().describe('Ground the image in live Google Search results (current events, weather, data)'),
   from_clipboard: z.boolean().optional().describe('Use the image currently on the macOS system clipboard as an input (downscaled to JPEG)'),
   timeout_ms: timeoutMsSchema,
@@ -561,10 +594,10 @@ export function timeoutRiskHint(opts: { model: string; imageSize?: string; count
   // Delimiter-anchored so real Pro ids (gemini-3-pro-image, nano-banana-pro)
   // match but incidental substrings (…-prototype-…, …-flash-proxy) don't.
   const proModel = /(?:^|[-_./])pro(?:[-_./]|$)/i.test(opts.model);
-  const fourK = opts.imageSize === '4K';
+  const bigSize = opts.imageSize === '4K' || opts.imageSize === '8K' ? opts.imageSize : undefined;
   const multi = (opts.count ?? 1) > 1;
-  if (!proModel && !fourK && !multi) return undefined;
-  const why = [proModel && 'Pro model', fourK && '4K output', multi && `count=${opts.count}`]
+  if (!proModel && !bigSize && !multi) return undefined;
+  const why = [proModel && 'Pro model', bigSize && `${bigSize} output`, multi && `count=${opts.count}`]
     .filter(Boolean)
     .join(' + ');
   const lead = `Slow config (${why}) can exceed a host's tools/call timeout (e.g. Claude Desktop ~30s, error -32001). `;

@@ -726,7 +726,7 @@ nobody asked to wait for.
   before trusting them.
 - **60s timeout (not the fleet 15–30s), configurable.** Pro-model image
   generation routinely runs 30s+, so the default is 60s — and 4K output
-  routinely runs past 60s, so its default is 120s. `resolveTimeoutMs()`
+  routinely runs past 60s, so its default is 120s (8K too — one live 8K image took 37s). `resolveTimeoutMs()`
   (client.ts) resolves per-call `timeout_ms` → `$GEMINI_TIMEOUT_MS` → those
   defaults at request time; `apisFor()` memoizes a `createApiClient` pair per
   distinct timeout. The shared client retries 429 once after 2s (mcp-utils

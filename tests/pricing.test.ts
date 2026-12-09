@@ -38,6 +38,25 @@ describe('estimateCost reconciles with the published per-image prices', () => {
     expect(estimateCost('gemini-3-pro-image', oneImage(2000))?.usd).toBeCloseTo(0.24, 6);
   });
 
+  it('gemini-nano-banana-3: 1K $0.0336, 2K $0.0504, 4K $0.113, 8K $0.3402', () => {
+    expect(estimateCost('gemini-nano-banana-3', oneImage(1120))?.usd).toBeCloseTo(0.0336, 6);
+    expect(estimateCost('gemini-nano-banana-3', oneImage(1680))?.usd).toBeCloseTo(0.0504, 6);
+    expect(estimateCost('gemini-nano-banana-3', oneImage(3780))?.usd).toBeCloseTo(0.1134, 6);
+    expect(estimateCost('gemini-nano-banana-3', oneImage(11340))?.usd).toBeCloseTo(0.3402, 6);
+  });
+
+  it('bills thinking at the text-output rate: both APIs report it OUTSIDE the output count', () => {
+    // Live 2026-12-08, gemini-nano-banana-3 1K: 1120 image + 543 thought
+    // tokens, output_tokens 1120. Google prices output "including thinking
+    // tokens"; reading only output_tokens left the thinking out entirely.
+    const c = estimateCost('gemini-nano-banana-3', {
+      input_tokens: 29, output_tokens: 1120, total_tokens: 1692, image_tokens: 1120, thought_tokens: 543,
+    })!;
+    expect(c.breakdown.image_usd).toBeCloseTo(0.0336, 6);
+    expect(c.breakdown.text_output_usd).toBeCloseTo((543 * 7.5) / 1e6, 9);
+    expect(c.usd).toBeCloseTo((29 * 1.5 + 543 * 7.5 + 1120 * 30) / 1e6, 9);
+  });
+
   it('bills text output at the TEXT rate, not the image rate', () => {
     // The 20x gap: 298 text tokens at $1.50/1M is $0.000447. Billing them as
     // image tokens would say $0.00894 — twenty times too much.

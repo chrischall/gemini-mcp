@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pickSeed, emit, IMAGE_SIZES, sharedImageSchema, withProgressHeartbeat, timeoutRiskHint, persistBundle, BUNDLE_MAX_TOTAL_BYTES } from '../../src/tools/shared.js';
+import { pickSeed, emit, IMAGE_SIZES, THINKING_LEVELS, assertImageSizeFits, sharedImageSchema, withProgressHeartbeat, timeoutRiskHint, persistBundle, BUNDLE_MAX_TOTAL_BYTES } from '../../src/tools/shared.js';
 import type { MediaSink } from '../../src/storage/media.js';
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
@@ -17,13 +17,38 @@ describe('IMAGE_SIZES', () => {
     expect(IMAGE_SIZES[0]).toBe('512');
   });
 
-  it('includes the full set 512, 1K, 2K, 4K', () => {
-    expect(IMAGE_SIZES).toEqual(['512', '1K', '2K', '4K']);
+  it('includes the full set 512, 1K, 2K, 4K, 8K', () => {
+    expect(IMAGE_SIZES).toEqual(['512', '1K', '2K', '4K', '8K']);
   });
 
-  it('sharedImageSchema image_size enum accepts 512', () => {
-    const result = sharedImageSchema.image_size.parse('512');
-    expect(result).toBe('512');
+  it('sharedImageSchema image_size enum accepts 512 and 8K', () => {
+    expect(sharedImageSchema.image_size.parse('512')).toBe('512');
+    expect(sharedImageSchema.image_size.parse('8K')).toBe('8K');
+  });
+});
+
+describe('assertImageSizeFits', () => {
+  it('refuses 512 on Nano Banana 3, which answers it with a 400 (live 2026-12-08)', () => {
+    expect(() => assertImageSizeFits('gemini-nano-banana-3', '512')).toThrow(/512.*gemini-nano-banana-3.*1K/s);
+  });
+
+  it('refuses 8K on models that do not offer it, naming the one that does', () => {
+    expect(() => assertImageSizeFits('gemini-nano-banana-2.1', '8K')).toThrow(/gemini-nano-banana-3/);
+    expect(() => assertImageSizeFits('gemini-3-pro-image', '8K')).toThrow(/8K/);
+  });
+
+  it('lets every other pairing through to upstream', () => {
+    for (const [m, s] of [
+      ['gemini-nano-banana-3', '8K'], ['gemini-nano-banana-3', '1K'], ['gemini-nano-banana-3', undefined],
+      ['gemini-3.1-flash-image', '512'], ['gemini-nano-banana-2.1', '4K'],
+    ] as const) expect(() => assertImageSizeFits(m, s)).not.toThrow();
+  });
+});
+
+describe('thinking_level', () => {
+  it('offers medium, Nano Banana 3\'s default level, beside minimal and high', () => {
+    expect(sharedImageSchema.thinking_level.parse('medium')).toBe('medium');
+    expect(THINKING_LEVELS).toEqual(['minimal', 'medium', 'high']);
   });
 });
 
@@ -125,6 +150,7 @@ describe('timeoutRiskHint', () => {
 
   it('flags 4K output', () => {
     expect(timeoutRiskHint({ model: 'gemini-3.1-flash-image', imageSize: '4K' })).toContain('4K');
+    expect(timeoutRiskHint({ model: 'gemini-nano-banana-3', imageSize: '8K' })).toContain('8K');
   });
 
   it('flags multi-image count', () => {
