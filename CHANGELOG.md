@@ -1,5 +1,26 @@
 # Changelog
 
+## [2.7.0](https://github.com/chrischall/gemini-mcp/compare/v2.6.0...v2.7.0) (2026-12-09)
+
+
+### Features
+
+* **images:** add Nano Banana 3 transparency, SVG, upscale, masks and custom sizes ([#343](https://github.com/chrischall/gemini-mcp/issues/343)) ([cb812b1](https://github.com/chrischall/gemini-mcp/commit/cb812b17db596cf72f274639aa06f80310de6d53))
+* **images:** support Nano Banana 3, with 8K and priced thinking ([#341](https://github.com/chrischall/gemini-mcp/issues/341)) ([abbc36d](https://github.com/chrischall/gemini-mcp/commit/abbc36dd53bbc774691fabffa9c92dc7d8e3c59d))
+
+
+### Bug Fixes
+
+* adopt mcp-utils 3.13 shared kit (brief view, mint hints, bridge port) ([#336](https://github.com/chrischall/gemini-mcp/issues/336)) ([ec5d0bb](https://github.com/chrischall/gemini-mcp/commit/ec5d0bb890b0c4147abc953c63bfdf72ec7479a2))
+* **deps:** bump mcp-utils to 3.13.1 and address 3.13 kit review follow-ups ([#339](https://github.com/chrischall/gemini-mcp/issues/339)) ([d3ba7ba](https://github.com/chrischall/gemini-mcp/commit/d3ba7bae201627a5b8c96c7b654e936a38c5de5e))
+* **deps:** Bump undici ([#340](https://github.com/chrischall/gemini-mcp/issues/340)) ([b3bc7cd](https://github.com/chrischall/gemini-mcp/commit/b3bc7cdb60aa56276edfa540b6f67602ad6f8e01))
+* **video:** give 4k video a 10-minute upstream timeout ([#344](https://github.com/chrischall/gemini-mcp/issues/344)) ([f9212cd](https://github.com/chrischall/gemini-mcp/commit/f9212cd04b3bf1f2af27ad8d0c96626ee9a40ca1))
+
+
+### Documentation
+
+* record the live verification of Files API images, image uris, 1080p omni and Nano Banana 3 features ([#342](https://github.com/chrischall/gemini-mcp/issues/342)) ([c20c80e](https://github.com/chrischall/gemini-mcp/commit/c20c80e92ee4987ef07c7080d0306d891a1a237a))
+
 ## [2.6.0](https://github.com/chrischall/gemini-mcp/compare/v2.5.1...v2.6.0) (2026-12-05)
 
 
