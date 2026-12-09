@@ -18,7 +18,7 @@ in this file or the fixtures (a models list and a redacted 1×1 image).
 |---|---|
 | `gemini-3-pro-image` | Nano Banana Pro. Paid tier only. Returns JPEG. Deliberate opt-in — NOT the default (see `src/models.ts`). |
 | `gemini-3-pro-image-preview` | preview alias of the above |
-| `gemini-nano-banana-2.1` | Nano Banana 2.1 (GA 2026-10-06). **The server's default** (`DEFAULT_IMAGE_MODEL`). No `image` in the id — `filterImageModels` matches `nano-banana` too. Docs list 1K/2K/4K only (no `512`). ⚠️ Not yet verified live through this server. |
+| `gemini-nano-banana-2.1` | Nano Banana 2.1 (GA 2026-10-06). **The server's default** (`DEFAULT_IMAGE_MODEL`). No `image` in the id — `filterImageModels` matches `nano-banana` too. Docs list 1K/2K/4K only (no `512`). ✅ Verified live through this server 2026-12-08: edit with `images_file_uris`, and interact. Returns JPEG. |
 | `gemini-nano-banana-3` | Nano Banana 3 (GA 2026-12-08, paid tier only). Opt-in per call — NOT the default. Same rates as 2.1 and the **only model with 8K**; **refuses `512`**. Returns JPEG. ✅ Verified live 2026-12-08 — see "Nano Banana 3" below. |
 | `gemini-3.1-flash-image` | Nano Banana 2. ⚠️ Deprecated 2026-10-06, no shutdown date; replacement `gemini-nano-banana-2.1`. Was the default until then. |
 | `gemini-2.5-flash-image` | fast/cheap. ⚠️ Shutdown 2027-03-15 per the deprecations page (read 2026-10-14; replacement: `gemini-3.1-flash-lite-image`). |
@@ -55,6 +55,25 @@ models.
   text-output rate (Google bills output "including thinking tokens").
 - **Interactions:** works with `response_format: {type: image, image_size}`; the
   steps are `thought` then `model_output`.
+
+### Nano Banana 3 features — request shapes (verified live 2026-12-08, NOT exposed by the tools)
+
+Google documents these for the Interactions API. Each one below was run once at
+1K or 2K. None is reachable through the MCP tools yet, because nothing sends
+these fields.
+
+| Feature | Request | Result |
+|---|---|---|
+| Transparent background | `response_format: {type:"image", background:"transparent", mime_type:"image/png"}` (`auto` default, `opaque`) | RGBA PNG, 1024x1024, 7s. **generateContent works too:** `imageConfig.background: "TRANSPARENT"` gave the same RGBA PNG. `transparent` + `image/jpeg` → free 400 `Transparent image generation requires output MIME type 'image/png'.` |
+| Object segmentation | input image + "Segment the banana…", `background:"transparent"`, PNG | One RGBA PNG at the input's size (1344x756), the object cut out, 9s |
+| Layer decomposition | input image + a prompt naming each layer ("Decompose this image into 3 … layers: 0) … 1) … 2) …"), `generation_config.thinking_level:"high"`, PNG. No count field: the prompt sets it | 3 `model_output` image parts in z-order, 27s. Layer 0 is the background with the objects removed and inpainted (opaque); layers 1-2 are full-canvas RGBA. 3,360 image + 3,130 thought tokens |
+| Upscale | `generation_config.image_config.task:"upscale"`, input image ONLY (no text), `response_format.image_size:"2K"` (no `aspect_ratio`) | 1344x756 → **2688x1512 PNG**, 14s, 1,680 image tokens, **0 thought**. `usage` reported **1 input token**, though the docs say each input bills 1,120 |
+| Layered SVG | `generation_config: {image_config:{task:"svg_layering"}, thinking_level:"medium"}`, `response_modalities:["text","image"]`, `response_format` with `aspect_ratio` + `image_size` | Two image parts: `image/svg+xml` (2.9 MB: real `<text>` for the title and date, `<g>` groups, 2 embedded rasters, and **`@import`s of Google Fonts**, so it is not self-contained) plus a 900x1200 PNG preview. 45s. Steps included `processing_call`/`processing_result` (internal code execution). 4,030 output (2,240 image) + 3,752 thought tokens, ≈ $0.10 |
+| Hard-mask edit | base image + mask as two image parts, each with `annotations:[{type:"image_metadata", reference_type:"base_image" \| "mask"}]`, then the text. Mask: PNG, same size, white = editable | Only the masked third changed (the sign → a surfboard); everything else was pixel-stable. 12.8s; input 2,260 tokens (two images) |
+| Custom size | generateContent `imageConfig.imageSize: "1024x512"` | A 1024x512 JPEG, still billed as 1,120 image tokens (the 1K tier), plus 1,390 thought tokens |
+
+Docs-only constraints: upscale to 8K needs a 2K input; layers, SVG and
+4K/8K upscales want a 300s timeout; SVG is single-turn.
 
 **Model currency check (2026-10-14, docs only — changelog/deprecations/pricing pages, NO live call).**
 `gemini-3.1-flash-image` was deprecated 2026-10-06 (no shutdown date) in favour of
@@ -453,8 +472,12 @@ with a model-invalid `thinking_level` so the request fails validation *before*
 billing a generation:
 
 - **`resolution`** — `'360p'`, `'720p'`, `'1080p'`, `'4k'` (enumerated by the
-  API; defaults to 720p). Schema-accepted by omni. Whether omni honours 1080p/4k
-  in the output is NOT verified — that needs a real generation.
+  API; defaults to 720p). Schema-accepted by omni. **1080p is honoured (live
+  2026-12-08, through `gemini_video_generate`):** a 3s request returned a
+  1920x1080, 24fps, 3.03s H.264 MP4 with AAC audio. That was 26,064 video tokens,
+  about 4.5x the 5,793 of a 3s 360p clip, so ~$0.10 a second at $12/1M (the
+  estimate read $0.316). `4k` is still unverified: by the same scaling it would
+  be ~$0.40+ a second.
 - **`duration`** — a duration string (`"6s"`, `"12s"` accepted; `"bogus"` →
   `Invalid input at 'response_format'`). Schema-accepted; output length not
   verified.
@@ -822,13 +845,23 @@ per-session key isolation — are things it would replace.
   images, +7s extension up to 20×. A different API (`predictLongRunning` with
   polling), so it is a new client path rather than a model-string swap.
 
-## Files API — images, list, delete (⚠️ DOCS-DERIVED, not live-verified)
+## Files API — images, list, delete (verified live 2026-12-08)
 
-The video upload above is the only Files API flow captured live (2026-06-12).
-Everything in this section was built from Google's documentation and the shapes
-that flow implies, and is **not yet verified against a real key**. Treat it the
-way the repo treats every unverified shape: the parsers are tolerant, and a
-surprise here should be fixed by verifying, not by guessing again.
+Built from Google's documentation in 2026-06 and **verified end to end through
+the MCP tools on 2026-12-08**. The run went `gemini_upload_file` (a 1.7 MB PNG
+`path`) → `gemini_list_files` → `gemini_image_edit` and `gemini_interact` with
+`images_file_uris` → `gemini_delete_file` → `gemini_list_files` again:
+
+- **Upload:** 2.1s. The image came back `ACTIVE` immediately, so the poll never
+  ran. The result held `file_uri: "files/<id>"`, `mime_type: image/png`,
+  `size_bytes` and an `expires` exactly 48h after creation.
+- **List:** the shape below exactly, newest first.
+- **Delete:** `{deleted: "files/<id>"}`, and the file was gone from the next
+  list.
+- **Both reference forms work** (next block). generateContent's `file_data`
+  served a Nano Banana 2.1 edit and Interactions' `{type:"image", uri}` served
+  a Nano Banana 2.1 interact. The image tokens show the reference was used:
+  1,131-1,132 input tokens for an ~8-word prompt.
 
 **Uploading an image** uses exactly the same three-step resumable protocol as
 video (`start` → `upload, finalize` → optionally poll). The expected difference
@@ -846,11 +879,8 @@ the poll loop simply does not run. Retention is the same ~48h
 { "type": "image", "uri": "https://…/v1beta/files/<id>", "mime_type": "image/jpeg" }
 ```
 
-The `generateContent` form is a direct copy of the video part that IS verified,
-so it is the safer of the two. **The interactions `{type:"image", uri}` form is
-the weakest claim on this page** — it is inferred from the video part's shape,
-not observed. If a chained interact call carrying `images_file_uris` 404s or
-400s, this is the first thing to check.
+Both forms are verified (above). The Interactions `{type:"image", uri}` part
+was inferred from the video part's shape until 2026-12-08, and it held.
 
 **List** — `GET /v1beta/files?pageSize=<1-100>`:
 
