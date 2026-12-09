@@ -19,9 +19,42 @@ in this file or the fixtures (a models list and a redacted 1×1 image).
 | `gemini-3-pro-image` | Nano Banana Pro. Paid tier only. Returns JPEG. Deliberate opt-in — NOT the default (see `src/models.ts`). |
 | `gemini-3-pro-image-preview` | preview alias of the above |
 | `gemini-nano-banana-2.1` | Nano Banana 2.1 (GA 2026-10-06). **The server's default** (`DEFAULT_IMAGE_MODEL`). No `image` in the id — `filterImageModels` matches `nano-banana` too. Docs list 1K/2K/4K only (no `512`). ⚠️ Not yet verified live through this server. |
+| `gemini-nano-banana-3` | Nano Banana 3 (GA 2026-12-08, paid tier only). Opt-in per call — NOT the default. Same rates as 2.1 and the **only model with 8K**; **refuses `512`**. Returns JPEG. ✅ Verified live 2026-12-08 — see "Nano Banana 3" below. |
 | `gemini-3.1-flash-image` | Nano Banana 2. ⚠️ Deprecated 2026-10-06, no shutdown date; replacement `gemini-nano-banana-2.1`. Was the default until then. |
 | `gemini-2.5-flash-image` | fast/cheap. ⚠️ Shutdown 2027-03-15 per the deprecations page (read 2026-10-14; replacement: `gemini-3.1-flash-lite-image`). |
 | `nano-banana-pro-preview` | alias of gemini-3-pro-image |
+
+**Model currency check (2026-12-08, `GET /v1beta/models` against a funded key,
+cross-read with the changelog and the model card).** New: **`gemini-nano-banana-3`**
+(Nano Banana 3, GA 2026-12-08). Every other media model is unchanged; the other
+ids this server does not mention are text, live, embedding or transcription
+models.
+
+### Nano Banana 3 (verified live 2026-12-08)
+
+- **Sizes:** an invalid `imageSize` answers, at no cost, `Supported values are: 1K,
+  2K, 4K, 8K, or '<width>x<height>' with positive integer dimensions.` So `512` is
+  a 400 here — `assertImageSizeFits` refuses it before sending — and 8K is new.
+  Custom `<width>x<height>` is not exposed yet.
+- **Aspect ratios:** the same 14 as 2.1 (`1:1 1:4 1:8 2:3 3:2 3:4 4:1 4:3 4:5 5:4 8:1
+  9:16 16:9 21:9`), from the same free enum probe.
+- **Output:** JPEG. 1K 16:9 = 1344x756 in ~7s. **8K 1:1 = 8192x8192, a 38 MB JPEG
+  (57 MB of base64 in the response), in 37s** — hence 8K shares the 4K 120s
+  timeout, and `inline: true` at 8K is a very large tool result.
+- **Tokens:** 1K = 1,120 image tokens, 8K = 11,340 — exactly the model card's
+  figures, so 8K is $0.3402.
+- **Thinking is always on and billed:** `thinking_level` minimal / medium (the
+  default) / high. At 1K: minimal 231, medium 543-773 thought tokens; 8K 1,586.
+  At $7.50/1M that is $0.002-0.012 per image on top of the image price.
+- **Thinking sits outside the output count in BOTH APIs:** generateContent's
+  `thoughtsTokenCount` is not in `candidatesTokenCount` (29 + 1120 + 543 = 1692
+  total), and the Interactions `total_thought_tokens` is not in
+  `total_output_tokens` (11 + 1120 + 749 = 1880). Until this pass `readUsage`
+  never read `thoughtsTokenCount` and `estimateCost` priced neither, so every
+  thinking model's estimate left the thinking out. It is now priced at the
+  text-output rate (Google bills output "including thinking tokens").
+- **Interactions:** works with `response_format: {type: image, image_size}`; the
+  steps are `thought` then `model_output`.
 
 **Model currency check (2026-10-14, docs only — changelog/deprecations/pricing pages, NO live call).**
 `gemini-3.1-flash-image` was deprecated 2026-10-06 (no shutdown date) in favour of

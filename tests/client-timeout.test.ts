@@ -35,6 +35,11 @@ describe('resolveTimeoutMs', () => {
     expect(resolveTimeoutMs(undefined, '2K')).toBe(60_000);
   });
 
+  it('gives 8K the 4K budget: a live 8K image took 37s (2026-12-08), past half the 60s default', () => {
+    delete process.env.GEMINI_TIMEOUT_MS;
+    expect(resolveTimeoutMs(undefined, '8K')).toBe(120_000);
+  });
+
   it('GEMINI_TIMEOUT_MS overrides both defaults (including the 4K bump)', () => {
     process.env.GEMINI_TIMEOUT_MS = '90000';
     expect(resolveTimeoutMs(undefined, undefined)).toBe(90_000);

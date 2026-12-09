@@ -5,7 +5,7 @@ import { resolveModel } from '../models.js';
 import type { GeminiClient, GroundingResult } from '../client.js';
 import { slugify, baseName } from '../images.js';
 import { resolveImageInputs, requireImageInput } from '../inputs.js';
-import { emit, resolveAspectRatio, ASPECT_RATIOS, sharedImageSchema, pickSeed, buildMeta, timeoutRiskHint, resolveVideoInput, videoPathSchema, withProgressHeartbeat, assertLocalInputsAvailable, imagesUrlSchema, imagesFileUrisSchema, imagesBase64Schema, imagesR2KeysSchema, charactersSchema, styleSchema, resolveCharacterRefs, composePrompt, type NamedImage} from './shared.js';
+import { emit, resolveAspectRatio, ASPECT_RATIOS, sharedImageSchema, assertImageSizeFits, pickSeed, buildMeta, timeoutRiskHint, resolveVideoInput, videoPathSchema, withProgressHeartbeat, assertLocalInputsAvailable, imagesUrlSchema, imagesFileUrisSchema, imagesBase64Schema, imagesR2KeysSchema, charactersSchema, styleSchema, resolveCharacterRefs, composePrompt, type NamedImage} from './shared.js';
 import { fingerprintRequest } from '../jobs.js';
 import { sumUsage, type TokenUsage } from '../usage.js';
 import { attachCost } from '../pricing.js';
@@ -62,6 +62,7 @@ export function registerGenerateTools(server: McpServer, client: GeminiClient): 
       if (gate) return gate;
       const count = args.count ?? 1;
       const model = resolveModel(args.model, readEnvVar('GEMINI_IMAGE_MODEL'));
+      assertImageSizeFits(model, args.image_size);
       // Resolve shape BEFORE fingerprinting: `orientation: 'portrait'` and
       // `aspect_ratio: '9:16'` are the same upstream request, so they must
       // dedup to the same job rather than billing twice (hence the resolved
@@ -199,6 +200,7 @@ export function registerGenerateTools(server: McpServer, client: GeminiClient): 
       });
       if (gate) return gate;
       const model = resolveModel(args.model, readEnvVar('GEMINI_IMAGE_MODEL'));
+      assertImageSizeFits(model, args.image_size);
       // Resolve shape BEFORE fingerprinting: `orientation: 'portrait'` and
       // `aspect_ratio: '9:16'` are the same upstream request, so they must
       // dedup to the same job rather than billing twice (hence the resolved

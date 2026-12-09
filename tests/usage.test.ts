@@ -40,6 +40,19 @@ describe('readUsage', () => {
     expect(u).toEqual({ input_tokens: 8, output_tokens: 1501, total_tokens: 1509, image_tokens: 1120 });
   });
 
+  it('reads generateContent thinking, which sits OUTSIDE candidatesTokenCount', () => {
+    // Verbatim from a live gemini-nano-banana-3 call (2026-12-08):
+    // 29 + 1120 + 543 = 1692, so the 543 thought tokens are not in the 1120.
+    const u = readUsage({
+      usageMetadata: {
+        promptTokenCount: 29, candidatesTokenCount: 1120, totalTokenCount: 1692,
+        candidatesTokensDetails: [{ modality: 'IMAGE', tokenCount: 1120 }],
+        thoughtsTokenCount: 543,
+      },
+    });
+    expect(u).toEqual({ input_tokens: 29, output_tokens: 1120, total_tokens: 1692, image_tokens: 1120, thought_tokens: 543 });
+  });
+
   it('carries cached and thought tokens only when they are non-zero', () => {
     // They matter for cost — cached input is discounted — but reporting a
     // constant 0 on every call is noise.

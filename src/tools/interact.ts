@@ -6,7 +6,7 @@ import { ChainedRequest404Error, type GeminiClient, type ImageInput } from '../c
 import { slugify, baseName, resolveImagePath, writeSidecar, lookupOutputDir, readOutputImageAsInline } from '../images.js';
 import { resolveImageInputs } from '../inputs.js';
 import { findInteractionImages, latestInteractionId } from '../sidecar.js';
-import { emit, reportShape, resolveAspectRatio, orientationSchema, ASPECT_RATIOS, IMAGE_SIZES, MODEL_CHOICE_GUIDE, resolveVideoInput, videoPathSchema, timeoutMsSchema, timeoutRiskHint, idempotencyKeySchema, asyncSchema, maxWaitMsSchema, withProgressHeartbeat, assertLocalInputsAvailable, imagesUrlSchema, imagesFileUrisSchema, imagesBase64Schema, hostedR2KeysParam, hostedUploadNote, type NamedImage } from './shared.js';
+import { emit, reportShape, resolveAspectRatio, orientationSchema, ASPECT_RATIOS, IMAGE_SIZES, IMAGE_SIZE_NOTE, THINKING_LEVELS, assertImageSizeFits, MODEL_CHOICE_GUIDE, resolveVideoInput, videoPathSchema, timeoutMsSchema, timeoutRiskHint, idempotencyKeySchema, asyncSchema, maxWaitMsSchema, withProgressHeartbeat, assertLocalInputsAvailable, imagesUrlSchema, imagesFileUrisSchema, imagesBase64Schema, hostedR2KeysParam, hostedUploadNote, type NamedImage } from './shared.js';
 import { bytesToBase64 } from '../bytes.js';
 import { fingerprintRequest } from '../jobs.js';
 import { attachCost } from '../pricing.js';
@@ -136,11 +136,11 @@ export function registerInteractTools(server: McpServer, client: GeminiClient): 
         image_size: z
           .enum(IMAGE_SIZES)
           .optional()
-          .describe('Output resolution (512 = 0.5K, gemini-3.1-flash-image only)'),
+          .describe(IMAGE_SIZE_NOTE),
         thinking_level: z
-          .enum(['minimal', 'high'])
+          .enum(THINKING_LEVELS)
           .optional()
-          .describe('Reasoning depth; higher can help complex/structural edits'),
+          .describe('Reasoning depth, billed as text output; higher can help complex/structural edits'),
         filename: z
           .string()
           .optional()
@@ -233,6 +233,7 @@ export function registerInteractTools(server: McpServer, client: GeminiClient): 
       });
       if (gate) return gate;
       const model = resolveModel(args.model, readEnvVar('GEMINI_IMAGE_MODEL'));
+      assertImageSizeFits(model, args.image_size);
       // Resolved before the fingerprint so "portrait" and "9:16" are one job.
       const aspectRatio = resolveAspectRatio(args, ASPECT_RATIOS);
       const fingerprint = fingerprintRequest('gemini_interact', {

@@ -36,7 +36,7 @@ export const SPEECH_TIMEOUT_MS = 180_000;
 
 /**
  * Effective upstream timeout for one request:
- * per-call `timeout_ms` → `$GEMINI_TIMEOUT_MS` → 120s for 4K output → 60s.
+ * per-call `timeout_ms` → `$GEMINI_TIMEOUT_MS` → 120s for 4K/8K output → 60s.
  * Resolved at request time so an env change doesn't require a new process.
  */
 export function resolveTimeoutMs(perCallMs?: number, imageSize?: string, defaultMs?: number): number {
@@ -44,7 +44,8 @@ export function resolveTimeoutMs(perCallMs?: number, imageSize?: string, default
   const env = Number(readEnvVar('GEMINI_TIMEOUT_MS'));
   if (Number.isFinite(env) && env > 0) return env;
   if (defaultMs !== undefined) return defaultMs;
-  return imageSize === '4K' ? REQUEST_TIMEOUT_4K_MS : REQUEST_TIMEOUT_MS;
+  // 8K shares the 4K budget: one live 8K image took 37s (2026-12-08).
+  return imageSize === '4K' || imageSize === '8K' ? REQUEST_TIMEOUT_4K_MS : REQUEST_TIMEOUT_MS;
 }
 
 // Files API (local-video upload — docs/GEMINI-API.md "Files API — local video
@@ -269,7 +270,7 @@ export interface InteractOpts {
   model?: string;
   aspectRatio?: string;
   imageSize?: string;
-  thinkingLevel?: 'minimal' | 'high';
+  thinkingLevel?: 'minimal' | 'medium' | 'high';
   previousInteractionId?: string;
   googleSearch?: boolean;
   /** Grounding search types; setting this implies google_search grounding. */
@@ -520,7 +521,7 @@ export interface GenerateOpts {
   aspectRatio?: string;
   imageSize?: string;
   seed?: number;
-  thinkingLevel?: 'minimal' | 'high';
+  thinkingLevel?: 'minimal' | 'medium' | 'high';
   googleSearch?: boolean;
   videoUrl?: string;
   /** MIME type for the video reference (default `video/mp4` — the YouTube path). */

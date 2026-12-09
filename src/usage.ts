@@ -30,7 +30,7 @@ export interface TokenUsage {
   audio_tokens?: number;
   /** Cached input tokens — discounted upstream, so worth surfacing. */
   cached_tokens?: number;
-  /** Reasoning tokens (Interactions only). */
+  /** Reasoning tokens. Both APIs report them OUTSIDE `output_tokens`; billed at the text-output rate. */
   thought_tokens?: number;
 }
 
@@ -79,6 +79,9 @@ export function readUsage(body: unknown): TokenUsage | undefined {
         video_tokens: modalityTokens(meta.candidatesTokensDetails, 'video'),
         audio_tokens: modalityTokens(meta.candidatesTokensDetails, 'audio'),
         cached_tokens: asNumber(meta.cachedContentTokenCount),
+        // NOT part of candidatesTokenCount (live 2026-12-08: 29 + 1120 + 543
+        // = totalTokenCount 1692), and billed as output — see estimateCost.
+        thought_tokens: asNumber(meta.thoughtsTokenCount),
       });
     }
   }

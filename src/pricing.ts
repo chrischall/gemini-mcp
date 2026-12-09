@@ -84,6 +84,10 @@ export const RATE_CARD: Readonly<Record<string, ModelRates>> = Object.freeze({
   // a pricier input and text rate than 2 but half the image rate, so a 1K
   // image is $0.0336 rather than $0.067.
   'gemini-nano-banana-2.1': { input: 1.5, text_output: 7.5, image_output: 30.0 },
+  // Nano Banana 3 (GA 2026-12-08): 2.1's rates, plus 8K (11,340 tokens =
+  // $0.3402). Measured live the same day: 1K = 1,120 image tokens, 8K =
+  // 11,340, and 230-1,590 thinking tokens on top, billed at text_output.
+  'gemini-nano-banana-3': { input: 1.5, text_output: 7.5, image_output: 30.0 },
   'gemini-3.1-flash-lite-image': { input: 0.25, text_output: 1.5, image_output: 30.0 },
   // Google publishes 2.5-flash-image's output as $0.039 PER IMAGE at 1290
   // tokens, not as a per-1M rate. 0.039 / 1290 * 1e6 = 30.23 — a back-derived
@@ -236,7 +240,12 @@ export function estimateCost(
   const audioTokens = usage.audio_tokens ?? 0;
   // Whatever the API attributed to no modality is text/thinking output — the
   // cheap end, so an unrecognised modality understates rather than inflates.
-  const textTokens = Math.max(0, usage.output_tokens - imageTokens - videoTokens - audioTokens);
+  // Thinking is added on top: BOTH APIs count it outside output_tokens
+  // (generateContent `thoughtsTokenCount`, Interactions `total_thought_tokens`
+  // — live 2026-12-08, 1120 output + 749 thought = 1880 total less 11 input),
+  // and Google bills output "including thinking tokens". Without this, every
+  // thinking model's estimate left out a tenth or more of the bill.
+  const textTokens = Math.max(0, usage.output_tokens - imageTokens - videoTokens - audioTokens) + (usage.thought_tokens ?? 0);
 
   const input_usd = per(usage.input_tokens, rates.input);
   const text_output_usd = per(textTokens, rates.text_output);
