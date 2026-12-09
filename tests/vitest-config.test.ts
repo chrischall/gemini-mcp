@@ -22,4 +22,15 @@ describe('vitest config', () => {
     // node_modules and dist back into collection.
     for (const def of configDefaults.exclude) expect(exclude).toContain(def);
   });
+
+  it('blanks GEMINI_API_KEY so no test can reach the real API with a developer\'s key', () => {
+    // With a real key exported (e.g. via ~/.claude/settings.json env), the
+    // base64 first-sighting upload in generate/set/interact tests went to the
+    // REAL Files API through the singleton client: 11 stray "pasted-1" files
+    // per run, found 2026-12-08. Blank reads as unset (readEnvVar), so the
+    // client refuses before any request; tests that need a key set their own,
+    // and the opt-in live tests read GEMINI_LIVE_API_KEY instead.
+    const env = (config as { test?: { env?: Record<string, string> } }).test?.env ?? {};
+    expect(env.GEMINI_API_KEY).toBe('');
+  });
 });

@@ -858,12 +858,12 @@ write-verification, transport archetypes, testing traps) live in
 - **Don't trust premium endpoint shapes you haven't seen.** Verify
   `gemini-3-pro-image` and Interactions response shapes against a funded account
   before relying on new fields; the beta casing has changed before (hence the
-  snake/camel fallbacks). **Currently unverified and flagged as such in
-  `docs/GEMINI-API.md`:** image upload to the Files API, `GET /v1beta/files`,
-  `DELETE /v1beta/files/<id>`, and — the weakest claim of the lot — the
-  Interactions `{ type: 'image', uri, mime_type }` input part, which is inferred
-  from the *verified* `{type:'video', uri}` part rather than observed. If a
-  chained interact call carrying `images_file_uris` 400s/404s, start there.
+  snake/camel fallbacks). The Files API image flow (upload, list, delete) and
+  the Interactions `{ type: 'image', uri, mime_type }` input part were the
+  last docs-derived shapes; all were verified live 2026-12-08
+  (`docs/GEMINI-API.md`). Still unprobed: omni `4k` output, and the Nano
+  Banana 3 features (transparency, layers, SVG, upscale, masks), which work
+  upstream but which no tool sends yet.
 - **Don't switch to `Authorization: Bearer`** — Gemini ignores it and requests
   401. (The Interactions `Api-Revision` header is history: required in beta,
   dropped at GA.)
