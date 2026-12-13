@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.7.1](https://github.com/chrischall/gemini-mcp/compare/v2.7.0...v2.7.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* **deps:** Bump the production-dependencies group across 1 directory with 3 updates ([#347](https://github.com/chrischall/gemini-mcp/issues/347)) ([18d6f82](https://github.com/chrischall/gemini-mcp/commit/18d6f82ce81e818082d1981746fd029d74ce8a05))
+
 ## [2.7.0](https://github.com/chrischall/gemini-mcp/compare/v2.6.0...v2.7.0) (2026-12-09)
 
 
