@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.7.2](https://github.com/chrischall/gemini-mcp/compare/v2.7.1...v2.7.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps:** bump @chrischall/mcp-utils to 3.17.1 ([#352](https://github.com/chrischall/gemini-mcp/issues/352)) ([d37578f](https://github.com/chrischall/gemini-mcp/commit/d37578fa14ec1db862a4d7337ec2513b0f09f697))
+
 ## [2.7.1](https://github.com/chrischall/gemini-mcp/compare/v2.7.0...v2.7.1) (2026-12-20)
 
 
